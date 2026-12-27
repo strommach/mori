@@ -112,7 +112,63 @@ TEST(test_editor_command_mode_and_render) {
     unlink(path);
 }
 
+TEST(test_editor_which_key_and_multi_selection_ux) {
+    MoriEditor ed;
+    editor_init(&ed, 20, 70);
+    buf_free(&ed.buf);
+    buf_init_from_str(&ed.buf, "foo = (one)\nbar = (two)\nfoo = (three)\n", 38);
+    selset_reset_single(&ed.sels, sel_single_at(&ed.buf, 0));
+
+    /* Press `g`: pending_node is set and which-key popup renders "goto" & "file start"! */
+    send_str(&ed, "g");
+    ASSERT(ed.pending_node != NULL);
+
+    MoriGrid grid;
+    grid_init(&grid, 20, 70);
+    editor_render(&ed, &grid);
+    StrBuf out;
+    sb_init(&out);
+    render_diff_to_sb(&grid, &out);
+    ASSERT(strstr(sb_cstr(&out), "goto") != NULL);
+    ASSERT(strstr(sb_cstr(&out), "file start") != NULL);
+
+    /* Esc clears pending prefix */
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    ASSERT(ed.pending_node == NULL);
+
+    /* Select all (`%`), `s` prompt `foo`, `c` change both to `mori` simultaneously! */
+    send_str(&ed, "%sfoo");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    ASSERT_EQ_SIZE(2, ed.sels.count);
+
+    send_str(&ed, "cmori");
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    assert_ed_buf(&ed, "mori = (one)\nbar = (two)\nmori = (three)\n");
+
+    /* Search `/` for "two", surround inner with `[` via `ms[`! */
+    send_str(&ed, "/two");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    send_str(&ed, "ms[");
+    assert_ed_buf(&ed, "mori = (one)\nbar = ([two])\nmori = (three)\n");
+
+    /* Undo restores before surround */
+    send_str(&ed, "u");
+    assert_ed_buf(&ed, "mori = (one)\nbar = (two)\nmori = (three)\n");
+
+    /* Copy cursor down (`C`) + insert prefix across 2 lines */
+    send_str(&ed, "ggC");
+    ASSERT_EQ_SIZE(2, ed.sels.count);
+    send_str(&ed, "i// ");
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    assert_ed_buf(&ed, "// mori = (one)\n// bar = (two)\nmori = (three)\n");
+
+    sb_free(&out);
+    grid_free(&grid);
+    editor_free(&ed);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
+    RUN_TEST(test_editor_which_key_and_multi_selection_ux);
 }
