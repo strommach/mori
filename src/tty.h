@@ -58,6 +58,7 @@ typedef enum {
     MORI_EV_PASTE,
     MORI_EV_RESIZE,
     MORI_EV_EOF,
+    MORI_EV_EXTRA_FD,
 } MoriEventKind;
 
 typedef struct {
@@ -81,6 +82,11 @@ bool tty_write_all(const MoriTty *tty, const char *data, size_t len);
  * Returns true if an event was produced, false on timeout.
  */
 bool tty_poll_event(MoriTty *tty, int timeout_ms, MoriEvent *out_ev);
+
+/* Same as tty_poll_event(), but also monitors `extra_fds[0..extra_count)` for POLLIN. */
+bool tty_poll_event_ex(MoriTty *tty, int timeout_ms,
+                       const int *extra_fds, size_t extra_count,
+                       MoriEvent *out_ev);
 
 /*
  * Pure headless input decoder (unit-testable without a TTY).

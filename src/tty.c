@@ -482,7 +482,14 @@ static void consume_in_buf(MoriTty *tty, size_t n) {
 }
 
 bool tty_poll_event(MoriTty *tty, int timeout_ms, MoriEvent *out_ev) {
+    return tty_poll_event_ex(tty, timeout_ms, NULL, 0, out_ev);
+}
+
+bool tty_poll_event_ex(MoriTty *tty, int timeout_ms,
+                       const int *extra_fds, size_t extra_count,
+                       MoriEvent *out_ev) {
     memset(out_ev, 0, sizeof(*out_ev));
+    if (extra_count > 32) extra_count = 32;
 
     for (;;) {
         /* 1. Try parsing already-buffered bytes first. */
@@ -500,29 +507,31 @@ bool tty_poll_event(MoriTty *tty, int timeout_ms, MoriEvent *out_ev) {
             }
         }
 
-        /* 2. Wait on stdin + SIGWINCH self-pipe. If we hold a pending ESC prefix,
-              use a short 25ms disambiguation timeout (unless caller asked for non-blocking poll). */
+        /* 2. Wait on stdin + SIGWINCH self-pipe + optional extra fds (IPC). */
         if (timeout_ms == 0 && tty->in_buf.len > 0) {
-            /* Incomplete sequence in buffer during non-blocking batch drain: wait for next blocking poll. */
             return false;
         }
         int wait_ms = (tty->in_buf.len > 0) ? 25 : timeout_ms;
-        struct pollfd fds[2];
+        struct pollfd fds[34];
         fds[0].fd = tty->in_fd;
         fds[0].events = POLLIN;
         fds[0].revents = 0;
         fds[1].fd = tty->winch_pipe[0];
         fds[1].events = POLLIN;
         fds[1].revents = 0;
+        for (size_t i = 0; i < extra_count; i++) {
+            fds[2 + i].fd = extra_fds[i];
+            fds[2 + i].events = POLLIN;
+            fds[2 + i].revents = 0;
+        }
 
-        int rc = poll(fds, 2, wait_ms);
+        int rc = poll(fds, (nfds_t)(2 + extra_count), wait_ms);
         if (rc < 0) {
             if (errno == EINTR) continue;
             return false;
         }
 
         if (rc == 0) {
-            /* Timeout: if pending ESC bytes exist and we waited for disambiguation, flush now. */
             if (tty->in_buf.len > 0 && timeout_ms != 0) {
                 size_t consumed = 0;
                 if (tty_parse_input(tty->in_buf.data, tty->in_buf.len, true, out_ev, &consumed)) {
@@ -540,6 +549,13 @@ bool tty_poll_event(MoriTty *tty, int timeout_ms, MoriEvent *out_ev) {
             out_ev->kind = MORI_EV_RESIZE;
             tty_get_size(tty, &out_ev->rows, &out_ev->cols);
             return true;
+        }
+
+        for (size_t i = 0; i < extra_count; i++) {
+            if (fds[2 + i].revents & (POLLIN | POLLHUP | POLLERR)) {
+                out_ev->kind = MORI_EV_EXTRA_FD;
+                return true;
+            }
         }
 
         if (fds[0].revents & (POLLIN | POLLHUP | POLLERR)) {
