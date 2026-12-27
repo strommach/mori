@@ -76,6 +76,7 @@ const core_sources: []const []const u8 = &.{
     "sel.c",
     "tty.c",
     "render.c",
+    "keymap.c",
     "editor.c",
 };
 
@@ -214,6 +215,7 @@ pub fn build(b: *std.Build) void {
             "test_sel.c",
             "test_tty.c",
             "test_render.c",
+            "test_keymap.c",
             "test_editor.c",
         },
         .flags = c_flags,
