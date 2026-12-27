@@ -53,6 +53,7 @@ TEST(test_vendor_smoke) {
 extern void run_base_tests(void);
 extern void run_buf_tests(void);
 extern void run_sel_tests(void);
+extern void run_tty_tests(void);
 
 int main(void) {
     fprintf(stderr, "Running mori test suite:\n");
@@ -60,5 +61,6 @@ int main(void) {
     run_base_tests();
     run_buf_tests();
     run_sel_tests();
+    run_tty_tests();
     TEST_SUMMARY();
 }

@@ -10,6 +10,8 @@ const c_flags: []const []const u8 = &.{
     "-Wconversion",
     "-Wno-sign-conversion",
     "-D_POSIX_C_SOURCE=200809L",
+    "-D_DARWIN_C_SOURCE",
+    "-D_DEFAULT_SOURCE",
 };
 
 const vendor_c_flags: []const []const u8 = &.{
@@ -72,6 +74,7 @@ const core_sources: []const []const u8 = &.{
     "buf.c",
     "regex.c",
     "sel.c",
+    "tty.c",
 };
 
 pub fn build(b: *std.Build) void {
@@ -207,6 +210,7 @@ pub fn build(b: *std.Build) void {
             "test_base.c",
             "test_buf.c",
             "test_sel.c",
+            "test_tty.c",
         },
         .flags = c_flags,
     });
