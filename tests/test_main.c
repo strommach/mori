@@ -56,6 +56,7 @@ extern void run_sel_tests(void);
 extern void run_tty_tests(void);
 extern void run_render_tests(void);
 extern void run_keymap_tests(void);
+extern void run_picker_tests(void);
 extern void run_editor_tests(void);
 
 int main(void) {
@@ -67,6 +68,7 @@ int main(void) {
     run_tty_tests();
     run_render_tests();
     run_keymap_tests();
+    run_picker_tests();
     run_editor_tests();
     TEST_SUMMARY();
 }
