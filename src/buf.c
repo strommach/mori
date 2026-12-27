@@ -841,13 +841,17 @@ size_t buf_prev_grapheme(const MoriBuf *buf, size_t pos) {
     size_t win_start = pos > 256 ? pos - 256 : 0;
     char window[256];
     size_t n = buf_read_range(buf, win_start, pos - win_start, window);
-    /* Advance win_start past leading UTF-8 continuation bytes if we sliced mid-char. */
+    /* Advance win_start past leading UTF-8 continuation bytes only if we sliced mid-char. */
     size_t skip = 0;
-    while (skip < n && ((unsigned char)window[skip] & 0xC0) == 0x80) {
-        skip++;
+    if (win_start > 0) {
+        while (skip < n && ((unsigned char)window[skip] & 0xC0) == 0x80) {
+            skip++;
+        }
+        if (skip >= n) return pos - 1;
     }
     size_t rel_prev = mori_utf8_prev_grapheme(window + skip, n - skip, n - skip);
-    return win_start + skip + rel_prev;
+    size_t res = win_start + skip + rel_prev;
+    return res < pos ? res : (pos - 1);
 }
 
 size_t buf_floor_grapheme(const MoriBuf *buf, size_t pos) {

@@ -316,9 +316,12 @@ size_t mori_utf8_prev_grapheme(const char *s, size_t len, size_t byte_off) {
             break;
         }
     }
-    /* Move scan_start forward past any UTF-8 continuation bytes if we hit back_limit. */
-    while (scan_start < byte_off && ((unsigned char)s[scan_start] & 0xC0) == 0x80) {
-        scan_start++;
+    /* Move scan_start forward past any truncated UTF-8 continuation bytes only if we hit back_limit > 0. */
+    if (scan_start == back_limit && back_limit > 0) {
+        while (scan_start < byte_off && ((unsigned char)s[scan_start] & 0xC0) == 0x80) {
+            scan_start++;
+        }
+        if (scan_start >= byte_off) return byte_off - 1;
     }
 
     size_t cur = scan_start;
@@ -327,7 +330,7 @@ size_t mori_utf8_prev_grapheme(const char *s, size_t len, size_t byte_off) {
         prev = cur;
         cur = mori_utf8_next_grapheme(s, len, cur);
     }
-    return prev;
+    return prev < byte_off ? prev : (byte_off - 1);
 }
 
 size_t mori_utf8_floor_grapheme(const char *s, size_t len, size_t byte_off) {
