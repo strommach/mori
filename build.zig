@@ -240,4 +240,27 @@ pub fn build(b: *std.Build) void {
     const run_tests = b.addRunArtifact(test_exe);
     const test_step = b.step("test", "Run unit tests");
     test_step.dependOn(&run_tests.step);
+
+    // -------------------------------------------------------------------------
+    // Benchmarks (`zig build bench -Doptimize=ReleaseFast`)
+    // -------------------------------------------------------------------------
+    const bench_mod = b.createModule(.{
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    configureModule(b, bench_mod, vendor_lib);
+    bench_mod.addCSourceFiles(.{
+        .root = b.path("tests"),
+        .files = &.{"bench.c"},
+        .flags = c_flags,
+    });
+
+    const bench_exe = b.addExecutable(.{
+        .name = "mori_bench",
+        .root_module = bench_mod,
+    });
+    const run_bench = b.addRunArtifact(bench_exe);
+    const bench_step = b.step("bench", "Run performance benchmarks");
+    bench_step.dependOn(&run_bench.step);
 }

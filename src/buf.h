@@ -52,6 +52,12 @@ typedef struct {
     size_t piece_count;
     size_t piece_cap;
 
+    /* Lazily rebuilt piece start byte-offset cache for O(log P) lookups. */
+    size_t *piece_starts;
+    size_t piece_starts_cap;
+    bool piece_cache_dirty;
+    uint8_t reads_since_edit;
+
     size_t total_len;
     size_t total_newlines;
 

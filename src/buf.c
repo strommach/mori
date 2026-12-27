@@ -52,21 +52,77 @@ static size_t add_append(MoriBuf *buf, const char *data, size_t len) {
     return off;
 }
 
-/* Locate piece index containing `pos` (for pos < total_len), and byte offset within that piece. */
-static bool find_piece(const MoriBuf *buf, size_t pos, size_t *out_idx, size_t *out_inner) {
+static void rebuild_piece_cache(MoriBuf *buf) {
+    if (!buf->piece_cache_dirty) return;
+    if (buf->piece_count > buf->piece_starts_cap) {
+        size_t cap = buf->piece_starts_cap ? buf->piece_starts_cap : 32;
+        while (cap < buf->piece_count) cap *= 2;
+        buf->piece_starts = mori_xrealloc(buf->piece_starts, cap * sizeof(size_t));
+        buf->piece_starts_cap = cap;
+    }
     size_t acc = 0;
     for (size_t i = 0; i < buf->piece_count; i++) {
-        size_t plen = buf->pieces[i].len;
-        if (pos < acc + plen) {
-            *out_idx = i;
-            *out_inner = pos - acc;
-            return true;
-        }
-        acc += plen;
+        buf->piece_starts[i] = acc;
+        acc += buf->pieces[i].len;
     }
-    *out_idx = buf->piece_count;
-    *out_inner = 0;
-    return false;
+    buf->piece_cache_dirty = false;
+}
+
+/* Locate piece index containing `pos` (for pos < total_len) in O(log P). */
+static bool find_piece(const MoriBuf *cbuf, size_t pos, size_t *out_idx, size_t *out_inner) {
+    if (pos >= cbuf->total_len || cbuf->piece_count == 0) {
+        *out_idx = cbuf->piece_count;
+        *out_inner = 0;
+        return false;
+    }
+    /* Fast path for small piece counts (no cache rebuild needed). */
+    if (cbuf->piece_count <= 8) {
+        size_t acc = 0;
+        for (size_t i = 0; i < cbuf->piece_count; i++) {
+            size_t plen = cbuf->pieces[i].len;
+            if (pos < acc + plen) {
+                *out_idx = i;
+                *out_inner = pos - acc;
+                return true;
+            }
+            acc += plen;
+        }
+        *out_idx = cbuf->piece_count;
+        *out_inner = 0;
+        return false;
+    }
+
+    MoriBuf *buf = (MoriBuf *)cbuf;
+    if (buf->piece_cache_dirty) {
+        if (buf->reads_since_edit < 2) {
+            buf->reads_since_edit++;
+            size_t acc = 0;
+            for (size_t i = 0; i < buf->piece_count; i++) {
+                size_t plen = buf->pieces[i].len;
+                if (pos < acc + plen) {
+                    *out_idx = i;
+                    *out_inner = pos - acc;
+                    return true;
+                }
+                acc += plen;
+            }
+            *out_idx = buf->piece_count;
+            *out_inner = 0;
+            return false;
+        }
+        rebuild_piece_cache(buf);
+    }
+
+    size_t lo = 0;
+    size_t hi = buf->piece_count;
+    while (lo + 1 < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        if (buf->piece_starts[mid] <= pos) lo = mid;
+        else hi = mid;
+    }
+    *out_idx = lo;
+    *out_inner = pos - buf->piece_starts[lo];
+    return true;
 }
 
 static uint32_t undo_push_node(MoriBuf *buf, uint32_t parent, const void *meta, size_t meta_len) {
@@ -116,6 +172,8 @@ static void undo_restore_node(MoriBuf *buf, uint32_t id, const uint8_t **out_met
     buf->total_len = node->total_len;
     buf->total_newlines = node->total_newlines;
     buf->current_undo = id;
+    buf->piece_cache_dirty = true;
+    buf->reads_since_edit = 0;
     buf->line_cache_dirty = true;
     buf->revision++;
     if (out_meta) *out_meta = node->meta;
@@ -162,6 +220,7 @@ static void rebuild_line_cache(MoriBuf *buf) {
 
 void buf_init(MoriBuf *buf) {
     memset(buf, 0, sizeof(*buf));
+    buf->piece_cache_dirty = true;
     buf->line_cache_dirty = true;
     buf->current_undo = undo_push_node(buf, UINT32_MAX, NULL, 0);
     buf->saved_undo = buf->current_undo;
@@ -186,6 +245,7 @@ void buf_init_from_str(MoriBuf *buf, const char *data, size_t len) {
         buf->total_len = len;
         buf->total_newlines = nl;
     }
+    buf->piece_cache_dirty = true;
     buf->line_cache_dirty = true;
     buf->current_undo = undo_push_node(buf, UINT32_MAX, NULL, 0);
     buf->saved_undo = buf->current_undo;
@@ -195,6 +255,7 @@ void buf_free(MoriBuf *buf) {
     free(buf->orig_data);
     free(buf->add_data);
     free(buf->pieces);
+    free(buf->piece_starts);
     free(buf->line_starts);
     free(buf->path);
     for (uint32_t i = 0; i < buf->undo_count; i++) {
@@ -384,6 +445,8 @@ MoriEditDelta buf_insert(MoriBuf *buf, size_t pos, const char *data, size_t len)
             prev->newlines += nl;
             buf->total_len += len;
             buf->total_newlines += nl;
+            buf->piece_cache_dirty = true;
+            buf->reads_since_edit = 0;
             buf->line_cache_dirty = true;
             buf->revision++;
             return delta;
@@ -431,6 +494,8 @@ MoriEditDelta buf_insert(MoriBuf *buf, size_t pos, const char *data, size_t len)
 
     buf->total_len += len;
     buf->total_newlines += nl;
+    buf->piece_cache_dirty = true;
+    buf->reads_since_edit = 0;
     buf->line_cache_dirty = true;
     buf->revision++;
     return delta;
@@ -504,6 +569,8 @@ MoriEditDelta buf_delete(MoriBuf *buf, size_t pos, size_t len) {
 
         buf->total_len -= len;
         buf->total_newlines -= del_nl;
+        buf->piece_cache_dirty = true;
+        buf->reads_since_edit = 0;
         buf->line_cache_dirty = true;
         buf->revision++;
         return delta;
@@ -552,6 +619,8 @@ MoriEditDelta buf_delete(MoriBuf *buf, size_t pos, size_t len) {
 
     buf->total_len -= len;
     buf->total_newlines -= removed_nl;
+    buf->piece_cache_dirty = true;
+    buf->reads_since_edit = 0;
     buf->line_cache_dirty = true;
     buf->revision++;
     return delta;
@@ -739,6 +808,14 @@ int buf_byte_at(const MoriBuf *buf, size_t pos) {
 
 size_t buf_next_grapheme(const MoriBuf *buf, size_t pos) {
     if (pos >= buf->total_len) return buf->total_len;
+    /* ASCII fast-path: non-CR ASCII followed by ASCII (or EOF) is always a 1-byte grapheme. */
+    char pair[2];
+    size_t pn = buf_read_range(buf, pos, 2, pair);
+    if (pn >= 1 && (unsigned char)pair[0] < 0x80 && pair[0] != '\r') {
+        if (pn == 1 || (unsigned char)pair[1] < 0x80) {
+            return pos + 1;
+        }
+    }
     char window[256];
     size_t n = buf_read_range(buf, pos, sizeof(window), window);
     size_t step = mori_utf8_next_grapheme(window, n, 0);
@@ -748,6 +825,19 @@ size_t buf_next_grapheme(const MoriBuf *buf, size_t pos) {
 size_t buf_prev_grapheme(const MoriBuf *buf, size_t pos) {
     if (pos == 0) return 0;
     if (pos > buf->total_len) pos = buf->total_len;
+    /* ASCII fast-path: prev byte is ASCII and not '\n' after '\r'. */
+    if (pos >= 2) {
+        char pair[2];
+        if (buf_read_range(buf, pos - 2, 2, pair) == 2 &&
+            (unsigned char)pair[1] < 0x80 &&
+            !(pair[0] == '\r' && pair[1] == '\n') &&
+            (unsigned char)pair[0] < 0x80) {
+            return pos - 1;
+        }
+    } else if (pos == 1) {
+        int b = buf_byte_at(buf, 0);
+        if (b >= 0 && b < 0x80) return 0;
+    }
     size_t win_start = pos > 256 ? pos - 256 : 0;
     char window[256];
     size_t n = buf_read_range(buf, win_start, pos - win_start, window);
@@ -763,6 +853,9 @@ size_t buf_prev_grapheme(const MoriBuf *buf, size_t pos) {
 size_t buf_floor_grapheme(const MoriBuf *buf, size_t pos) {
     if (pos >= buf->total_len) return buf->total_len;
     if (pos == 0) return 0;
+    /* ASCII fast-path: any ASCII byte other than '\n' (which may follow '\r') starts its own grapheme. */
+    int b = buf_byte_at(buf, pos);
+    if (b >= 0 && b < 0x80 && b != '\n') return pos;
     size_t prev = buf_prev_grapheme(buf, pos);
     size_t next = buf_next_grapheme(buf, prev);
     if (next == pos) return pos;
