@@ -69,6 +69,7 @@ const pcre2_sources: []const []const u8 = &.{
 
 const core_sources: []const []const u8 = &.{
     "base.c",
+    "buf.c",
 };
 
 pub fn build(b: *std.Build) void {
@@ -202,6 +203,7 @@ pub fn build(b: *std.Build) void {
         .files = &.{
             "test_main.c",
             "test_base.c",
+            "test_buf.c",
         },
         .flags = c_flags,
     });
