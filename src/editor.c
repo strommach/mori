@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "pipe.h"
 
 #include <ctype.h>
 #include <stdarg.h>
@@ -17,6 +18,12 @@ static char *dup_cstr(const char *s) {
     char *copy = mori_xmalloc(n + 1);
     memcpy(copy, s, n + 1);
     return copy;
+}
+
+static void emit_event(MoriEditor *ed, const char *kind, uint32_t buf_id, const char *detail) {
+    if (ed->event_hook) {
+        ed->event_hook(ed->event_hook_ctx, kind, buf_id, detail);
+    }
 }
 
 static void set_status(MoriEditor *ed, bool is_err, const char *fmt, ...) {
@@ -276,6 +283,7 @@ static bool close_active_buffer(MoriEditor *ed, bool force) {
 
     uint32_t dead_id = be->id;
     size_t dead_idx = (size_t)(be - ed->buffers);
+    emit_event(ed, "buf-close", dead_id, be->name ? be->name : "");
 
     if (ed->buf_count == 1) {
         /* Replace last buffer with a clean empty *scratch* */
@@ -744,6 +752,7 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
                 free(be->name);
                 be->name = dup_cstr(be->buf.path);
             }
+            emit_event(ed, "buf-save", be->id, be->name ? be->name : "");
             set_status(ed, false, "wrote %s (%zu bytes)",
                        be->name ? be->name : "[unnamed]", buf_len(&be->buf));
         } else {
@@ -767,6 +776,7 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
         sb_init(&err);
         if (buf_save_file(&be->buf, target, &err)) {
             be->buf.scratch = false;
+            emit_event(ed, "buf-save", be->id, be->name ? be->name : "");
             if (ed->win_count > 1) close_active_window(ed);
             else ed->running = false;
         } else {
@@ -1028,8 +1038,12 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
     if (str8_eq(action, STR8_LIT("prompt-split-re")))   { enter_prompt(ed, MORI_PROMPT_SPLIT_REGEX); return true; }
     if (str8_eq(action, STR8_LIT("prompt-keep-re")))    { enter_prompt(ed, MORI_PROMPT_KEEP_REGEX); return true; }
     if (str8_eq(action, STR8_LIT("prompt-drop-re")))    { enter_prompt(ed, MORI_PROMPT_DROP_REGEX); return true; }
-    if (str8_eq(action, STR8_LIT("prompt-grep")))       { enter_prompt(ed, MORI_PROMPT_GREP); return true; }
-    if (str8_eq(action, STR8_LIT("prompt-shell")))      { enter_prompt(ed, MORI_PROMPT_SHELL); return true; }
+    if (str8_eq(action, STR8_LIT("prompt-grep")))         { enter_prompt(ed, MORI_PROMPT_GREP); return true; }
+    if (str8_eq(action, STR8_LIT("prompt-shell")))        { enter_prompt(ed, MORI_PROMPT_SHELL); return true; }
+    if (str8_eq(action, STR8_LIT("prompt-pipe-replace"))) { enter_prompt(ed, MORI_PROMPT_PIPE_REPLACE); return true; }
+    if (str8_eq(action, STR8_LIT("prompt-pipe-before")))  { enter_prompt(ed, MORI_PROMPT_PIPE_BEFORE); return true; }
+    if (str8_eq(action, STR8_LIT("prompt-pipe-after")))   { enter_prompt(ed, MORI_PROMPT_PIPE_AFTER); return true; }
+    if (str8_eq(action, STR8_LIT("prompt-pipe-filter")))  { enter_prompt(ed, MORI_PROMPT_PIPE_FILTER); return true; }
 
     if (str8_eq(action, STR8_LIT("search-next"))) {
         if (!ed->last_search) set_status(ed, false, "no search pattern");
@@ -1213,6 +1227,114 @@ static void execute_prompt_submit(MoriEditor *ed, MoriPromptKind kind, Str8 inpu
     MoriWindow *w = editor_active_window(ed);
     MoriBufferEntry *be = editor_active_buffer(ed);
     if (!w || !be) return;
+
+    /* Unix selection piping: |, !, Alt-!, $ */
+    if (kind == MORI_PROMPT_PIPE_REPLACE || kind == MORI_PROMPT_PIPE_BEFORE ||
+        kind == MORI_PROMPT_PIPE_AFTER || kind == MORI_PROMPT_PIPE_FILTER) {
+        StrBuf cmd_sb;
+        sb_init(&cmd_sb);
+        sb_push_str8(&cmd_sb, input);
+        const char *sh = sb_cstr(&cmd_sb);
+
+        if (kind == MORI_PROMPT_PIPE_FILTER) {
+            selset_normalize(&w->sels, &be->buf);
+            MoriSelSet kept;
+            memset(&kept, 0, sizeof(kept));
+            StrBuf sel_in, out_sb, err_sb;
+            sb_init(&sel_in); sb_init(&out_sb); sb_init(&err_sb);
+            size_t new_pri = 0;
+
+            for (size_t i = 0; i < w->sels.count; i++) {
+                MoriSel s = w->sels.items[i];
+                buf_read_range_sb(&be->buf, s.start, s.end - s.start, &sel_in);
+                int code = -1;
+                if (mori_pipe_run(sh, sb_as_str8(&sel_in), &out_sb, &err_sb, &code) && code == 0) {
+                    if (i == w->sels.primary) new_pri = kept.count;
+                    selset_push(&kept, s);
+                }
+            }
+            sb_free(&sel_in); sb_free(&out_sb); sb_free(&err_sb);
+            sb_free(&cmd_sb);
+
+            if (kept.count > 0) {
+                selset_free(&w->sels);
+                w->sels = kept;
+                w->sels.primary = new_pri < kept.count ? new_pri : 0;
+                selset_normalize(&w->sels, &be->buf);
+                set_status(ed, false, "kept %zu selections", w->sels.count);
+            } else {
+                selset_free(&kept);
+                set_status(ed, true, "pipe filter matched 0 selections");
+            }
+            return;
+        }
+
+        if (be->buf.readonly) {
+            set_status(ed, true, "buffer is read-only");
+            sb_free(&cmd_sb);
+            return;
+        }
+
+        if (kind == MORI_PROMPT_PIPE_BEFORE || kind == MORI_PROMPT_PIPE_AFTER) {
+            StrBuf out_sb, err_sb;
+            sb_init(&out_sb); sb_init(&err_sb);
+            int code = -1;
+            bool spawned = mori_pipe_run(sh, STR8_EMPTY, &out_sb, &err_sb, &code);
+            if (!spawned || code != 0) {
+                set_status(ed, true, "pipe failed (exit %d): %s", code, sb_cstr(&err_sb));
+            } else if (out_sb.len > 0) {
+                if (kind == MORI_PROMPT_PIPE_BEFORE) {
+                    selset_insert_before(&w->sels, &be->buf, out_sb.data, out_sb.len, true);
+                } else {
+                    selset_insert_after(&w->sels, &be->buf, out_sb.data, out_sb.len, true);
+                }
+                sync_other_windows_for_buf(ed, be->id, w->id);
+                set_status(ed, false, "inserted %zu bytes", out_sb.len);
+            }
+            sb_free(&out_sb); sb_free(&err_sb);
+            sb_free(&cmd_sb);
+            return;
+        }
+
+        /* MORI_PROMPT_PIPE_REPLACE (`|`): pipe each selection independently and replace atomically */
+        selset_normalize(&w->sels, &be->buf);
+        size_t n = w->sels.count;
+        StrBuf *outputs = mori_xcalloc(n, sizeof(StrBuf));
+        Str8 *slices = mori_xcalloc(n, sizeof(Str8));
+        StrBuf sel_in, err_sb;
+        sb_init(&sel_in); sb_init(&err_sb);
+
+        bool all_ok = true;
+        int fail_code = 0;
+        for (size_t i = 0; i < n; i++) {
+            sb_init(&outputs[i]);
+            MoriSel s = w->sels.items[i];
+            buf_read_range_sb(&be->buf, s.start, s.end - s.start, &sel_in);
+            int code = -1;
+            if (!mori_pipe_run(sh, sb_as_str8(&sel_in), &outputs[i], &err_sb, &code) || code != 0) {
+                all_ok = false;
+                fail_code = code;
+                break;
+            }
+            slices[i] = sb_as_str8(&outputs[i]);
+        }
+
+        if (all_ok) {
+            selset_replace_each(&w->sels, &be->buf, slices, n, true);
+            sync_other_windows_for_buf(ed, be->id, w->id);
+            set_status(ed, false, "piped %zu selection(s)", n);
+        } else {
+            set_status(ed, true, "pipe failed (exit %d): %s", fail_code, sb_cstr(&err_sb));
+        }
+
+        for (size_t i = 0; i < n; i++) sb_free(&outputs[i]);
+        free(outputs);
+        free(slices);
+        sb_free(&sel_in);
+        sb_free(&err_sb);
+        sb_free(&cmd_sb);
+        return;
+    }
 
     if (kind == MORI_PROMPT_SEARCH_FWD || kind == MORI_PROMPT_SEARCH_BWD) {
         if (!set_search_pattern(ed, input, MORI_RE_NONE)) return;
@@ -1524,6 +1646,7 @@ bool editor_open_location(MoriEditor *ed, const char *path, size_t line_1based,
     ed->pending_charop = MORI_CHAROP_NONE;
     ed->needs_render = true;
     MoriBufferEntry *be = editor_find_buffer(ed, bid);
+    emit_event(ed, "buf-open", bid, be && be->name ? be->name : path);
     set_status(ed, false, "opened %s (%zu lines)", path, buf_line_count(&be->buf));
     return true;
 }
@@ -1731,6 +1854,10 @@ static const char *prompt_prefix(MoriPromptKind kind) {
         case MORI_PROMPT_DROP_REGEX:   return "drop: ";
         case MORI_PROMPT_GREP:         return "grep: ";
         case MORI_PROMPT_SHELL:        return "! ";
+        case MORI_PROMPT_PIPE_REPLACE: return "| ";
+        case MORI_PROMPT_PIPE_BEFORE:  return "! ";
+        case MORI_PROMPT_PIPE_AFTER:   return "A-! ";
+        case MORI_PROMPT_PIPE_FILTER:  return "$ ";
         default:                       return ":";
     }
 }

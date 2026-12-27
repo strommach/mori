@@ -220,9 +220,39 @@ TEST(test_editor_buffers_splits_picker_and_output_jump) {
     unlink(f2);
 }
 
+TEST(test_editor_selection_piping) {
+    MoriEditor ed;
+    editor_init(&ed, 20, 60);
+    MoriBufferEntry *be = editor_active_buffer(&ed);
+    buf_free(&be->buf);
+    buf_init_from_str(&be->buf, "apple\n123\nbanana\n", 17);
+    selset_reset_single(&editor_active_window(&ed)->sels, sel_single_at(&be->buf, 0));
+
+    /* Select all, split by newline (`S`), filter `$` keeping only lines with letters! */
+    send_str(&ed, "%S\\n");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    ASSERT_EQ_SIZE(3, editor_active_window(&ed)->sels.count);
+
+    send_str(&ed, "$grep -q '[a-z]'");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    ASSERT_EQ_SIZE(2, editor_active_window(&ed)->sels.count);
+
+    /* Pipe `|` uppercase transform across both matching selections atomically! */
+    send_str(&ed, "|tr a-z A-Z");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    assert_ed_buf(&ed, "APPLE\n123\nBANANA\n");
+
+    /* Undo once reverses both piped selections together */
+    send_str(&ed, "u");
+    assert_ed_buf(&ed, "apple\n123\nbanana\n");
+
+    editor_free(&ed);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
     RUN_TEST(test_editor_which_key_and_multi_selection_ux);
     RUN_TEST(test_editor_buffers_splits_picker_and_output_jump);
+    RUN_TEST(test_editor_selection_piping);
 }

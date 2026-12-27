@@ -300,6 +300,12 @@ void keymap_load_defaults(MoriKeymap *km) {
     keymap_bind(km, "<A-k>",   "prompt-keep-re",     "keep matching");
     keymap_bind(km, "<A-K>",   "prompt-drop-re",     "drop matching");
 
+    /* Unix selection pipes (|, !, Alt-!, $) */
+    keymap_bind(km, "|",       "prompt-pipe-replace","pipe replace");
+    keymap_bind(km, "!",       "prompt-pipe-before", "pipe insert before");
+    keymap_bind(km, "<A-!>",   "prompt-pipe-after",  "pipe insert after");
+    keymap_bind(km, "$",       "prompt-pipe-filter", "filter sel by exit");
+
     /* Insert & operators */
     keymap_bind(km, "i",       "insert-before",      "insert");
     keymap_bind(km, "a",       "insert-after",       "append");

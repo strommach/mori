@@ -34,7 +34,13 @@ typedef enum {
     MORI_PROMPT_DROP_REGEX,   /* Alt-K */
     MORI_PROMPT_GREP,         /* Space / */
     MORI_PROMPT_SHELL,        /* Space ! */
+    MORI_PROMPT_PIPE_REPLACE, /* | */
+    MORI_PROMPT_PIPE_BEFORE,  /* ! */
+    MORI_PROMPT_PIPE_AFTER,   /* Alt-! */
+    MORI_PROMPT_PIPE_FILTER,  /* $ */
 } MoriPromptKind;
+
+typedef void (*MoriEventHook)(void *ctx, const char *kind, uint32_t buf_id, const char *detail);
 
 typedef enum {
     MORI_CHAROP_NONE = 0,
@@ -89,6 +95,9 @@ typedef struct {
 
     bool running;
     bool needs_render;
+
+    MoriEventHook event_hook;
+    void *event_hook_ctx;
 } MoriEditor;
 
 void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols);
