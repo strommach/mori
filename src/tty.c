@@ -501,7 +501,11 @@ bool tty_poll_event(MoriTty *tty, int timeout_ms, MoriEvent *out_ev) {
         }
 
         /* 2. Wait on stdin + SIGWINCH self-pipe. If we hold a pending ESC prefix,
-              use a short 25ms disambiguation timeout so lone Esc feels instant! */
+              use a short 25ms disambiguation timeout (unless caller asked for non-blocking poll). */
+        if (timeout_ms == 0 && tty->in_buf.len > 0) {
+            /* Incomplete sequence in buffer during non-blocking batch drain: wait for next blocking poll. */
+            return false;
+        }
         int wait_ms = (tty->in_buf.len > 0) ? 25 : timeout_ms;
         struct pollfd fds[2];
         fds[0].fd = tty->in_fd;
@@ -518,8 +522,8 @@ bool tty_poll_event(MoriTty *tty, int timeout_ms, MoriEvent *out_ev) {
         }
 
         if (rc == 0) {
-            /* Timeout: if pending ESC bytes exist, flush them now. */
-            if (tty->in_buf.len > 0) {
+            /* Timeout: if pending ESC bytes exist and we waited for disambiguation, flush now. */
+            if (tty->in_buf.len > 0 && timeout_ms != 0) {
                 size_t consumed = 0;
                 if (tty_parse_input(tty->in_buf.data, tty->in_buf.len, true, out_ev, &consumed)) {
                     consume_in_buf(tty, consumed);
