@@ -166,6 +166,10 @@ Supported delimiters: `( )`, `[ ]`, `{ }`, `< >`, `"`, `'`, `` ` `` (plus `b` fo
 | `Space s` | `prompt-select-re` | Select regex matches inside selections |
 | `Space d` | `buffer-close` | Close current buffer |
 | `Space p` | `buffer-pin` | Toggle pin on current buffer |
+| `Space y` | `yank-clipboard` | Explicitly yank primary selection to system clipboard |
+| `Space Y` | `yank-clipboard-all` | Yank all selections (newline-joined) to system clipboard |
+| `Space P` | `paste-clipboard` | Explicitly paste from system clipboard |
+| `Space R` | `replace-clipboard` | Explicitly replace selections with system clipboard |
 | `Space a` | `select-all` | Select entire buffer |
 | `Space q` | `quit` | Quit / close window |
 
@@ -225,6 +229,7 @@ Any named action from the tables above can also be invoked directly from `:` (e.
 | `:set line_numbers <on\|off>` | Toggle line number gutter |
 | `:set relative <on\|off>` | Toggle relative line numbers |
 | `:set syntax <on\|off>` | Toggle global syntax highlighting |
+| `:set clipboard <on\|off>` | Toggle connected system clipboard (`system_clipboard`) |
 
 ---
 

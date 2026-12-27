@@ -35,6 +35,7 @@ cp docs/config.example.toml ~/.config/mori/config.toml
 | `line_numbers` | bool | `true` | Show line number gutter |
 | `relative_line_numbers` | bool | `false` | Show relative jump distances on non-current lines (great for `20j` / `20k`) |
 | `syntax` | bool | `true` | Enable viewport syntax highlighting globally |
+| `system_clipboard` | bool | `true` | Sync `y`/`d`/`c`/`p`/`P`/`R` directly with the OS clipboard (`pbcopy`/`wl-copy`/`xclip`/`xsel`/`clip.exe`, OSC 52 fallback over SSH) |
 
 ```toml
 [editor]

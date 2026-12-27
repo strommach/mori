@@ -61,6 +61,7 @@ Press any prefix (`g`, `m`, `[`, `]`, `Space`) to open the live floating **which
 | `Space w` (`v s h j k l w q o`) | BSP vertical/horizontal splits, directional focus, close, only |
 | `Space /` / `Space !` | Project grep (`*grep*`) / shell command (`*cmd*`); `Enter` jumps to `file:line:col` |
 | `Space d` / `Space p` | Close buffer / toggle pin |
+| `Space y` / `Y` / `P` / `R` | System clipboard yank / yank-all / paste / replace (`y`/`p` sync automatically by default) |
 | `|` / `!` / `Alt-!` / `$` | Pipe replace / insert before / insert after / filter selections by exit code |
 | `:w :q :wq :e :bd :reload :syntax :set` | Command mode (`:set relative on`, `:set tab_width 2`, etc.; any action is callable) |
 

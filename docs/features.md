@@ -66,6 +66,7 @@ Multiple selections are a first-class primitive, not a bolted-on mode:
 ## 8. Unix Hackability (Pipes & IPC)
 
 - **Selection Piping:** `|` transforms each selection through `$SHELL -c <cmd>` atomically, `!` / `Alt-!` insert command output before/after selections, and `$` filters selections by exit code. All piping uses a deadlock-free non-blocking `poll()` loop.
+- **Built-in System Clipboard:** Connected by default (`system_clipboard = true`) so `y`/`d`/`c`/`p`/`P`/`R` work seamlessly with external apps — auto-detecting `pbcopy`/`pbpaste` (macOS), `wl-copy`/`wl-paste` (Wayland), `xclip`/`xsel` (X11), `clip.exe` (WSL), and falling back to **OSC 52** over SSH. Explicit `Space y` / `Space Y` / `Space P` / `Space R` actions always target the system clipboard even if `:set clipboard off`.
 - **Unix Domain Socket IPC:** Every instance exposes `$MORI_SOCK` (`/tmp/mori-<uid>/mori-<pid>.sock`, or `--sock <path>`) multiplexed in the **same `poll()` loop** as TTY input. Drive it from any script or `mori-ctl`. See [Extending `mori`](plugins.md).
 
 ## 9. Vendored Stack & Performance

@@ -7,6 +7,7 @@ scrolloff = 5
 line_numbers = true
 relative_line_numbers = false
 syntax = true
+system_clipboard = true
 
 [theme]
 # Mori Forest dark palette (override any color with "#RRGGBB")
