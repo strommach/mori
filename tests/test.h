@@ -5,9 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int mori_tests_run = 0;
-static int mori_tests_failed = 0;
-static int mori_current_failed = 0;
+extern int mori_tests_run;
+extern int mori_tests_failed;
+extern int mori_current_failed;
 
 #define TEST(name) static void name(void)
 

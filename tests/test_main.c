@@ -5,6 +5,10 @@
 #include "tomlc17.h"
 #include "utf8proc.h"
 
+int mori_tests_run = 0;
+int mori_tests_failed = 0;
+int mori_current_failed = 0;
+
 TEST(test_vendor_smoke) {
     /* utf8proc */
     utf8proc_int32_t cp = 0;
@@ -46,8 +50,11 @@ TEST(test_vendor_smoke) {
     arrfree(arr);
 }
 
+extern void run_base_tests(void);
+
 int main(void) {
     fprintf(stderr, "Running mori test suite:\n");
     RUN_TEST(test_vendor_smoke);
+    run_base_tests();
     TEST_SUMMARY();
 }

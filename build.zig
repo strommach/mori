@@ -67,7 +67,9 @@ const pcre2_sources: []const []const u8 = &.{
     "pcre2_xclass.c",
 };
 
-const core_sources: []const []const u8 = &.{};
+const core_sources: []const []const u8 = &.{
+    "base.c",
+};
 
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
@@ -197,7 +199,10 @@ pub fn build(b: *std.Build) void {
     test_mod.addIncludePath(b.path("tests"));
     test_mod.addCSourceFiles(.{
         .root = b.path("tests"),
-        .files = &.{"test_main.c"},
+        .files = &.{
+            "test_main.c",
+            "test_base.c",
+        },
         .flags = c_flags,
     });
 
