@@ -55,6 +55,11 @@ TEST(test_parse_location_plumbing) {
     ASSERT_EQ_SIZE(42, loc.line);
     ASSERT_EQ_SIZE(7, loc.col);
 
+    ASSERT(mori_parse_location(STR8_LIT("src/buf.c:12:4:matched_no_space"), 0, &loc));
+    ASSERT_EQ_STR("src/buf.c", loc.path);
+    ASSERT_EQ_SIZE(12, loc.line);
+    ASSERT_EQ_SIZE(4, loc.col);
+
     ASSERT(mori_parse_location(STR8_LIT("see ./README.md:15 for details"), 8, &loc));
     ASSERT_EQ_STR("./README.md", loc.path);
     ASSERT_EQ_SIZE(15, loc.line);

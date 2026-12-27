@@ -216,6 +216,17 @@ static bool is_path_tok_char(char c) {
     return c == '/' || c == '.' || c == '_' || c == '-' || c == ':' || c == '+' || c == '~';
 }
 
+static bool parse_uint_span(Str8 s, size_t *out_val) {
+    if (s.len == 0) return false;
+    size_t val = 0;
+    for (size_t i = 0; i < s.len; i++) {
+        if (!isdigit((unsigned char)s.data[i])) return false;
+        val = val * 10 + (size_t)(s.data[i] - '0');
+    }
+    *out_val = val;
+    return true;
+}
+
 static bool parse_loc_token(Str8 tok, MoriLocation *out) {
     /* Strip surrounding quotes/punctuation */
     while (tok.len > 0 && (tok.data[0] == '"' || tok.data[0] == '\'' || tok.data[0] == '(' || tok.data[0] == '[')) {
@@ -231,46 +242,32 @@ static bool parse_loc_token(Str8 tok, MoriLocation *out) {
     }
     if (tok.len == 0) return false;
 
-    /* Parse optional trailing :line and :col from right to left. */
-    size_t nums[2] = { 0, 0 };
-    int ncount = 0;
-    Str8 head = tok;
-
-    while (ncount < 2) {
-        size_t colon = head.len;
-        for (size_t i = head.len; i > 0; i--) {
-            if (head.data[i - 1] == ':') {
-                colon = i - 1;
-                break;
-            }
-        }
-        if (colon == head.len || colon == 0 || colon + 1 >= head.len) break;
-        bool digits = true;
-        size_t val = 0;
-        for (size_t i = colon + 1; i < head.len; i++) {
-            if (!isdigit((unsigned char)head.data[i])) {
-                digits = false;
-                break;
-            }
-            val = val * 10 + (size_t)(head.data[i] - '0');
-        }
-        if (!digits) break;
-        nums[ncount++] = val;
-        head = str8_slice(head, 0, colon);
-    }
-
+    /* Parse left-to-right: path[:line[:col]][:matched_text] */
+    size_t c1 = 0;
+    while (c1 < tok.len && tok.data[c1] != ':') c1++;
+    Str8 head = str8_slice(tok, 0, c1);
     if (head.len == 0 || head.len >= sizeof(out->path)) return false;
+
+    size_t line = 0;
+    size_t col = 0;
+
+    if (c1 + 1 < tok.len) {
+        size_t c2 = c1 + 1;
+        while (c2 < tok.len && tok.data[c2] != ':') c2++;
+        if (parse_uint_span(str8_slice(tok, c1 + 1, c2), &line)) {
+            if (c2 + 1 < tok.len) {
+                size_t c3 = c2 + 1;
+                while (c3 < tok.len && tok.data[c3] != ':') c3++;
+                (void)parse_uint_span(str8_slice(tok, c2 + 1, c3), &col);
+            }
+        }
+    }
 
     memset(out, 0, sizeof(*out));
     memcpy(out->path, head.data, head.len);
     out->path[head.len] = '\0';
-    if (ncount == 1) {
-        out->line = nums[0];
-        out->col = 0;
-    } else if (ncount == 2) {
-        out->line = nums[1];
-        out->col = nums[0];
-    }
+    out->line = line;
+    out->col = col;
     return true;
 }
 
