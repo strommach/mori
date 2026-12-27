@@ -81,6 +81,7 @@ const core_sources: []const []const u8 = &.{
     "layout.c",
     "pipe.c",
     "ipc.c",
+    "syntax.c",
     "editor.c",
 };
 
@@ -224,6 +225,7 @@ pub fn build(b: *std.Build) void {
             "test_layout.c",
             "test_pipe.c",
             "test_ipc.c",
+            "test_syntax.c",
             "test_editor.c",
         },
         .flags = c_flags,
