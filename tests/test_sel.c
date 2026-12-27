@@ -216,10 +216,67 @@ TEST(test_sel_word_motions) {
     buf_free(&buf);
 }
 
+TEST(test_sel_match_surround_find_and_copy) {
+    MoriBuf buf;
+    buf_init_from_str(&buf, "fn(a, (b + c))\nfoo\nbar\n\nbaz\n", 28);
+
+    MoriSelSet set;
+    selset_init(&set);
+    selset_reset_single(&set, sel_single_at(&buf, 2)); /* '(' at offset 2 */
+
+    /* mm: match outer '(' -> ')' at offset 13 */
+    ASSERT(selset_match_bracket(&set, &buf, false, 4));
+    ASSERT_EQ_SIZE(13, set.items[0].start);
+
+    /* mi(: select inside inner parens around 'b' (offset 7) */
+    selset_reset_single(&set, sel_single_at(&buf, 7));
+    ASSERT(selset_select_delim(&set, &buf, '(', true));
+    ASSERT_EQ_SIZE(7, set.items[0].start);
+    ASSERT_EQ_SIZE(12, set.items[0].end); /* "b + c" */
+
+    /* ms[: surround "b + c" with [...] */
+    selset_surround_add(&set, &buf, '[', true);
+    assert_buf_str(&buf, "fn(a, ([b + c]))\nfoo\nbar\n\nbaz\n");
+
+    /* md[: delete surrounding [...] */
+    ASSERT(selset_surround_delete(&set, &buf, '[', true));
+    assert_buf_str(&buf, "fn(a, (b + c))\nfoo\nbar\n\nbaz\n");
+
+    /* f + t: jump-to-char */
+    selset_reset_single(&set, sel_single_at(&buf, 0));
+    selset_find_char(&set, &buf, ',', true, false, false, 4);
+    ASSERT_EQ_SIZE(0, set.items[0].start);
+    ASSERT_EQ_SIZE(5, set.items[0].end); /* "fn(a," */
+
+    /* C: copy cursor down onto "foo" and "bar" */
+    selset_goto_line(&set, &buf, 1, false, 4);
+    selset_copy_line(&set, &buf, 1, 4);
+    ASSERT_EQ_SIZE(2, set.count);
+    ASSERT_EQ_SIZE(15, set.items[0].start); /* 'f' in foo */
+    ASSERT_EQ_SIZE(19, set.items[1].start); /* 'b' in bar */
+
+    /* ]p: next paragraph -> blank line (line 3 -> offset 23) */
+    selset_keep_primary(&set);
+    selset_move_paragraph(&set, &buf, 1, false, 4);
+    ASSERT_EQ_SIZE(23, set.items[0].start);
+
+    /* / search next + wrap */
+    MoriRegex *re = regex_compile("b[a-z]+", 7, MORI_RE_NONE, NULL);
+    ASSERT(selset_search_next(&set, &buf, re, true, false));
+    ASSERT_EQ_SIZE(24, set.items[0].start); /* "baz" */
+    ASSERT(selset_search_next(&set, &buf, re, true, false));
+    ASSERT_EQ_SIZE(19, set.items[0].start); /* wrapped to "bar" */
+    regex_free(re);
+
+    selset_free(&set);
+    buf_free(&buf);
+}
+
 void run_sel_tests(void) {
     RUN_TEST(test_regex_utf8_and_zero_len);
     RUN_TEST(test_sel_sort_merge_and_primary);
     RUN_TEST(test_sel_regex_and_multi_cursor_edits);
     RUN_TEST(test_sel_motions_extend_and_sticky_col);
     RUN_TEST(test_sel_word_motions);
+    RUN_TEST(test_sel_match_surround_find_and_copy);
 }

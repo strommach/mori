@@ -87,4 +87,16 @@ void selset_goto_line_end(MoriSelSet *set, MoriBuf *buf, bool extend, uint32_t t
 void selset_goto_first_nonblank(MoriSelSet *set, MoriBuf *buf, bool extend, uint32_t tab_width);
 void selset_goto_line(MoriSelSet *set, MoriBuf *buf, size_t line, bool extend, uint32_t tab_width);
 
+/* Advanced Kakoune/Helix motions, match/surround, and search */
+void selset_copy_line(MoriSelSet *set, MoriBuf *buf, int delta, uint32_t tab_width);
+void selset_split_lines(MoriSelSet *set, MoriBuf *buf);
+void selset_find_char(MoriSelSet *set, MoriBuf *buf, int32_t target_cp,
+                      bool forward, bool till, bool extend, uint32_t tab_width);
+bool selset_match_bracket(MoriSelSet *set, MoriBuf *buf, bool extend, uint32_t tab_width);
+bool selset_select_delim(MoriSelSet *set, MoriBuf *buf, char delim, bool inner);
+void selset_surround_add(MoriSelSet *set, MoriBuf *buf, char delim, bool commit);
+bool selset_surround_delete(MoriSelSet *set, MoriBuf *buf, char delim, bool commit);
+void selset_move_paragraph(MoriSelSet *set, MoriBuf *buf, int delta, bool extend, uint32_t tab_width);
+bool selset_search_next(MoriSelSet *set, MoriBuf *buf, MoriRegex *re, bool forward, bool extend);
+
 #endif /* MORI_SEL_H */
