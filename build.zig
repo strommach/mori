@@ -70,6 +70,8 @@ const pcre2_sources: []const []const u8 = &.{
 const core_sources: []const []const u8 = &.{
     "base.c",
     "buf.c",
+    "regex.c",
+    "sel.c",
 };
 
 pub fn build(b: *std.Build) void {
@@ -204,6 +206,7 @@ pub fn build(b: *std.Build) void {
             "test_main.c",
             "test_base.c",
             "test_buf.c",
+            "test_sel.c",
         },
         .flags = c_flags,
     });
