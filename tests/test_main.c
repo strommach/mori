@@ -59,6 +59,7 @@ extern void run_keymap_tests(void);
 extern void run_picker_tests(void);
 extern void run_layout_tests(void);
 extern void run_pipe_tests(void);
+extern void run_ipc_tests(void);
 extern void run_editor_tests(void);
 
 int main(void) {
@@ -73,6 +74,7 @@ int main(void) {
     run_picker_tests();
     run_layout_tests();
     run_pipe_tests();
+    run_ipc_tests();
     run_editor_tests();
     TEST_SUMMARY();
 }
