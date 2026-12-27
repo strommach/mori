@@ -895,11 +895,14 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
         } else if (str8_eq(key, STR8_LIT("line_numbers"))) {
             ed->config.line_numbers = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
             set_status(ed, false, "line_numbers = %s", ed->config.line_numbers ? "on" : "off");
+        } else if (str8_eq(key, STR8_LIT("relative")) || str8_eq(key, STR8_LIT("relative_line_numbers"))) {
+            ed->config.relative_line_numbers = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
+            set_status(ed, false, "relative_line_numbers = %s", ed->config.relative_line_numbers ? "on" : "off");
         } else if (str8_eq(key, STR8_LIT("syntax"))) {
             ed->config.syntax_enabled = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
             set_status(ed, false, "syntax = %s", ed->config.syntax_enabled ? "on" : "off");
         } else {
-            set_status(ed, true, "usage: :set <tab_width|line_numbers|syntax> <value>");
+            set_status(ed, true, "usage: :set <tab_width|line_numbers|relative|syntax> <value>");
         }
         return;
     }
@@ -913,50 +916,60 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
  * ========================================================================= */
 
 bool editor_exec_action(MoriEditor *ed, Str8 action) {
+    return editor_exec_action_n(ed, action, 1, false);
+}
+
+bool editor_exec_action_n(MoriEditor *ed, Str8 action, size_t count, bool has_count) {
     MoriWindow *w = editor_active_window(ed);
     MoriBufferEntry *be = editor_active_buffer(ed);
     if (!w || !be) return false;
+
+    size_t n = (has_count && count > 0) ? count : 1;
+    if (n > 100000) n = 100000;
+    int ni = (int)n;
 
     bool sticky = (ed->mode == MORI_MODE_SELECT);
     int page_step = w->rows > 4 ? (int)(w->rows - 2) : 10;
 
     /* Motions */
-    if (str8_eq(action, STR8_LIT("move-left")))        { selset_move_char(&w->sels, &be->buf, -1, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("move-right")))       { selset_move_char(&w->sels, &be->buf,  1, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("move-down")))        { selset_move_line(&w->sels, &be->buf,  1, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("move-up")))          { selset_move_line(&w->sels, &be->buf, -1, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-left")))      { selset_move_char(&w->sels, &be->buf, -1, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-right")))     { selset_move_char(&w->sels, &be->buf,  1, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-down")))      { selset_move_line(&w->sels, &be->buf,  1, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-up")))        { selset_move_line(&w->sels, &be->buf, -1, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("page-up")))          { selset_move_line(&w->sels, &be->buf, -page_step, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("page-down")))        { selset_move_line(&w->sels, &be->buf,  page_step, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("half-page-up")))     { selset_move_line(&w->sels, &be->buf, -(page_step / 2), sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("half-page-down")))   { selset_move_line(&w->sels, &be->buf,  page_step / 2, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("move-left")))        { selset_move_char(&w->sels, &be->buf, -ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("move-right")))       { selset_move_char(&w->sels, &be->buf,  ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("move-down")))        { selset_move_line(&w->sels, &be->buf,  ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("move-up")))          { selset_move_line(&w->sels, &be->buf, -ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-left")))      { selset_move_char(&w->sels, &be->buf, -ni, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-right")))     { selset_move_char(&w->sels, &be->buf,  ni, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-down")))      { selset_move_line(&w->sels, &be->buf,  ni, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-up")))        { selset_move_line(&w->sels, &be->buf, -ni, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("page-up")))          { selset_move_line(&w->sels, &be->buf, -page_step * ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("page-down")))        { selset_move_line(&w->sels, &be->buf,  page_step * ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("half-page-up")))     { selset_move_line(&w->sels, &be->buf, -(page_step / 2) * ni, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("half-page-down")))   { selset_move_line(&w->sels, &be->buf,  (page_step / 2) * ni, sticky, ed->tab_width); return true; }
 
-    if (str8_eq(action, STR8_LIT("word-next")))        { selset_move_word_next(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-word-next"))) { selset_move_word_next(&w->sels, &be->buf, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("word-prev")))        { selset_move_word_prev(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-word-prev"))) { selset_move_word_prev(&w->sels, &be->buf, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("word-end")))         { selset_move_word_end(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("extend-word-end")))  { selset_move_word_end(&w->sels, &be->buf, true, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("select-line")))      { selset_select_line(&w->sels, &be->buf, sticky); return true; }
-    if (str8_eq(action, STR8_LIT("extend-line")))      { selset_select_line(&w->sels, &be->buf, true); return true; }
+    if (str8_eq(action, STR8_LIT("word-next")))        { for (size_t i = 0; i < n; i++) selset_move_word_next(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-word-next"))) { for (size_t i = 0; i < n; i++) selset_move_word_next(&w->sels, &be->buf, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("word-prev")))        { for (size_t i = 0; i < n; i++) selset_move_word_prev(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-word-prev"))) { for (size_t i = 0; i < n; i++) selset_move_word_prev(&w->sels, &be->buf, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("word-end")))         { for (size_t i = 0; i < n; i++) selset_move_word_end(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("extend-word-end")))  { for (size_t i = 0; i < n; i++) selset_move_word_end(&w->sels, &be->buf, true, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("select-line")))      { for (size_t i = 0; i < n; i++) selset_select_line(&w->sels, &be->buf, sticky || i > 0); return true; }
+    if (str8_eq(action, STR8_LIT("extend-line")))      { for (size_t i = 0; i < n; i++) selset_select_line(&w->sels, &be->buf, true); return true; }
 
     if (str8_eq(action, STR8_LIT("goto-top"))) {
-        selset_goto_line(&w->sels, &be->buf, 0, sticky, ed->tab_width);
+        size_t target = has_count ? (count > 0 ? count - 1 : 0) : 0;
+        selset_goto_line(&w->sels, &be->buf, target, sticky, ed->tab_width);
         return true;
     }
     if (str8_eq(action, STR8_LIT("goto-bottom"))) {
         size_t last = buf_line_count(&be->buf);
-        selset_goto_line(&w->sels, &be->buf, last > 0 ? last - 1 : 0, sticky, ed->tab_width);
+        size_t target = has_count ? (count > 0 ? count - 1 : 0) : (last > 0 ? last - 1 : 0);
+        selset_goto_line(&w->sels, &be->buf, target, sticky, ed->tab_width);
         return true;
     }
     if (str8_eq(action, STR8_LIT("goto-line-start")))     { selset_goto_line_start(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
     if (str8_eq(action, STR8_LIT("goto-line-end")))       { selset_goto_line_end(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
     if (str8_eq(action, STR8_LIT("goto-first-nonblank"))) { selset_goto_first_nonblank(&w->sels, &be->buf, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("prev-paragraph")))      { selset_move_paragraph(&w->sels, &be->buf, -1, sticky, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("next-paragraph")))      { selset_move_paragraph(&w->sels, &be->buf,  1, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("prev-paragraph")))      { for (size_t i = 0; i < n; i++) selset_move_paragraph(&w->sels, &be->buf, -1, sticky, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("next-paragraph")))      { for (size_t i = 0; i < n; i++) selset_move_paragraph(&w->sels, &be->buf,  1, sticky, ed->tab_width); return true; }
 
     /* Location jump (`gf` and `Enter` in output buffers) */
     if (str8_eq(action, STR8_LIT("goto-location"))) {
@@ -1049,10 +1062,10 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
     }
 
     /* Char-arg ops & match/surround */
-    if (str8_eq(action, STR8_LIT("find-char-fwd")))   { ed->pending_charop = MORI_CHAROP_FIND_FWD; set_status(ed, false, "find char:"); return true; }
-    if (str8_eq(action, STR8_LIT("till-char-fwd")))   { ed->pending_charop = MORI_CHAROP_TILL_FWD; set_status(ed, false, "till char:"); return true; }
-    if (str8_eq(action, STR8_LIT("find-char-bwd")))   { ed->pending_charop = MORI_CHAROP_FIND_BWD; set_status(ed, false, "find char backward:"); return true; }
-    if (str8_eq(action, STR8_LIT("till-char-bwd")))   { ed->pending_charop = MORI_CHAROP_TILL_BWD; set_status(ed, false, "till char backward:"); return true; }
+    if (str8_eq(action, STR8_LIT("find-char-fwd")))   { ed->pending_charop = MORI_CHAROP_FIND_FWD; ed->pending_charop_count = n; set_status(ed, false, "find char:"); return true; }
+    if (str8_eq(action, STR8_LIT("till-char-fwd")))   { ed->pending_charop = MORI_CHAROP_TILL_FWD; ed->pending_charop_count = n; set_status(ed, false, "till char:"); return true; }
+    if (str8_eq(action, STR8_LIT("find-char-bwd")))   { ed->pending_charop = MORI_CHAROP_FIND_BWD; ed->pending_charop_count = n; set_status(ed, false, "find char backward:"); return true; }
+    if (str8_eq(action, STR8_LIT("till-char-bwd")))   { ed->pending_charop = MORI_CHAROP_TILL_BWD; ed->pending_charop_count = n; set_status(ed, false, "till char backward:"); return true; }
     if (str8_eq(action, STR8_LIT("match-bracket"))) {
         if (!selset_match_bracket(&w->sels, &be->buf, sticky, ed->tab_width)) {
             set_status(ed, false, "no matching bracket");
@@ -1078,14 +1091,14 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
     if (str8_eq(action, STR8_LIT("flip-sel")))         { selset_flip(&w->sels); return true; }
     if (str8_eq(action, STR8_LIT("keep-primary")))     { selset_keep_primary(&w->sels); return true; }
     if (str8_eq(action, STR8_LIT("remove-primary")))   { selset_remove_primary(&w->sels); return true; }
-    if (str8_eq(action, STR8_LIT("rotate-sel-next")))  { selset_rotate_primary(&w->sels,  1); return true; }
-    if (str8_eq(action, STR8_LIT("rotate-sel-prev")))  { selset_rotate_primary(&w->sels, -1); return true; }
+    if (str8_eq(action, STR8_LIT("rotate-sel-next")))  { selset_rotate_primary(&w->sels,  ni); return true; }
+    if (str8_eq(action, STR8_LIT("rotate-sel-prev")))  { selset_rotate_primary(&w->sels, -ni); return true; }
     if (str8_eq(action, STR8_LIT("select-all"))) {
         selset_reset_single(&w->sels, (MoriSel){ .start = 0, .end = buf_len(&be->buf) });
         return true;
     }
-    if (str8_eq(action, STR8_LIT("copy-cursor-down"))) { selset_copy_line(&w->sels, &be->buf,  1, ed->tab_width); return true; }
-    if (str8_eq(action, STR8_LIT("copy-cursor-up")))   { selset_copy_line(&w->sels, &be->buf, -1, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("copy-cursor-down"))) { for (size_t i = 0; i < n; i++) selset_copy_line(&w->sels, &be->buf,  1, ed->tab_width); return true; }
+    if (str8_eq(action, STR8_LIT("copy-cursor-up")))   { for (size_t i = 0; i < n; i++) selset_copy_line(&w->sels, &be->buf, -1, ed->tab_width); return true; }
     if (str8_eq(action, STR8_LIT("split-lines")))      { selset_split_lines(&w->sels, &be->buf); return true; }
 
     /* Prompts & search */
@@ -1105,14 +1118,20 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
 
     if (str8_eq(action, STR8_LIT("search-next"))) {
         if (!ed->last_search) set_status(ed, false, "no search pattern");
-        else if (!selset_search_next(&w->sels, &be->buf, ed->last_search, true, sticky))
-            set_status(ed, true, "not found: %s", sb_cstr(&ed->last_search_pat));
+        else {
+            bool ok = true;
+            for (size_t i = 0; i < n && ok; i++) ok = selset_search_next(&w->sels, &be->buf, ed->last_search, true, sticky);
+            if (!ok) set_status(ed, true, "not found: %s", sb_cstr(&ed->last_search_pat));
+        }
         return true;
     }
     if (str8_eq(action, STR8_LIT("search-prev"))) {
         if (!ed->last_search) set_status(ed, false, "no search pattern");
-        else if (!selset_search_next(&w->sels, &be->buf, ed->last_search, false, sticky))
-            set_status(ed, true, "not found: %s", sb_cstr(&ed->last_search_pat));
+        else {
+            bool ok = true;
+            for (size_t i = 0; i < n && ok; i++) ok = selset_search_next(&w->sels, &be->buf, ed->last_search, false, sticky);
+            if (!ok) set_status(ed, true, "not found: %s", sb_cstr(&ed->last_search_pat));
+        }
         return true;
     }
     if (str8_eq(action, STR8_LIT("search-selection"))) {
@@ -1223,12 +1242,17 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
     }
 
     if (str8_eq(action, STR8_LIT("undo"))) {
-        const uint8_t *meta = NULL;
-        size_t mlen = 0;
-        if (buf_undo(&be->buf, &meta, &mlen)) {
+        size_t done = 0;
+        for (size_t i = 0; i < n; i++) {
+            const uint8_t *meta = NULL;
+            size_t mlen = 0;
+            if (!buf_undo(&be->buf, &meta, &mlen)) break;
             if (!selset_deserialize(&w->sels, meta, mlen)) selset_normalize(&w->sels, &be->buf);
+            done++;
+        }
+        if (done > 0) {
             sync_other_windows_for_buf(ed, be->id, w->id);
-            set_status(ed, false, "undid change");
+            set_status(ed, false, done == 1 ? "undid change" : "undid %zu changes", done);
         } else {
             set_status(ed, false, "already at oldest change");
         }
@@ -1236,12 +1260,17 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
         return true;
     }
     if (str8_eq(action, STR8_LIT("redo"))) {
-        const uint8_t *meta = NULL;
-        size_t mlen = 0;
-        if (buf_redo(&be->buf, &meta, &mlen)) {
+        size_t done = 0;
+        for (size_t i = 0; i < n; i++) {
+            const uint8_t *meta = NULL;
+            size_t mlen = 0;
+            if (!buf_redo(&be->buf, &meta, &mlen)) break;
             if (!selset_deserialize(&w->sels, meta, mlen)) selset_normalize(&w->sels, &be->buf);
+            done++;
+        }
+        if (done > 0) {
             sync_other_windows_for_buf(ed, be->id, w->id);
-            set_status(ed, false, "redid change");
+            set_status(ed, false, done == 1 ? "redid change" : "redid %zu changes", done);
         } else {
             set_status(ed, false, "already at newest change");
         }
@@ -1508,7 +1537,9 @@ static void handle_insert_key(MoriEditor *ed, MoriKey k) {
 
 static void handle_charop_key(MoriEditor *ed, MoriKey k) {
     MoriCharOp op = ed->pending_charop;
+    size_t repeat = ed->pending_charop_count > 0 ? ed->pending_charop_count : 1;
     ed->pending_charop = MORI_CHAROP_NONE;
+    ed->pending_charop_count = 0;
     set_status(ed, false, "");
 
     MoriWindow *w = editor_active_window(ed);
@@ -1521,10 +1552,22 @@ static void handle_charop_key(MoriEditor *ed, MoriKey k) {
     char ch = (k.cp < 128) ? (char)k.cp : 0;
 
     switch (op) {
-        case MORI_CHAROP_FIND_FWD: selset_find_char(&w->sels, &be->buf, k.cp, true,  false, sticky, ed->tab_width); break;
-        case MORI_CHAROP_TILL_FWD: selset_find_char(&w->sels, &be->buf, k.cp, true,  true,  sticky, ed->tab_width); break;
-        case MORI_CHAROP_FIND_BWD: selset_find_char(&w->sels, &be->buf, k.cp, false, false, sticky, ed->tab_width); break;
-        case MORI_CHAROP_TILL_BWD: selset_find_char(&w->sels, &be->buf, k.cp, false, true,  sticky, ed->tab_width); break;
+        case MORI_CHAROP_FIND_FWD:
+            for (size_t i = 0; i < repeat; i++)
+                selset_find_char(&w->sels, &be->buf, k.cp, true,  false, sticky || i > 0, ed->tab_width);
+            break;
+        case MORI_CHAROP_TILL_FWD:
+            for (size_t i = 0; i < repeat; i++)
+                selset_find_char(&w->sels, &be->buf, k.cp, true,  true,  sticky || i > 0, ed->tab_width);
+            break;
+        case MORI_CHAROP_FIND_BWD:
+            for (size_t i = 0; i < repeat; i++)
+                selset_find_char(&w->sels, &be->buf, k.cp, false, false, sticky || i > 0, ed->tab_width);
+            break;
+        case MORI_CHAROP_TILL_BWD:
+            for (size_t i = 0; i < repeat; i++)
+                selset_find_char(&w->sels, &be->buf, k.cp, false, true,  sticky || i > 0, ed->tab_width);
+            break;
         case MORI_CHAROP_SEL_INNER:
             if (!ch || !selset_select_delim(&w->sels, &be->buf, ch, true))
                 set_status(ed, false, "no enclosing delimiter '%c'", ch ? ch : '?');
@@ -1559,10 +1602,25 @@ static void handle_normal_or_select_key(MoriEditor *ed, MoriKey k) {
     }
     set_status(ed, false, "");
 
-    if (ed->pending_node && (k.code == MORI_KEY_ESC ||
-        (k.code == MORI_KEY_CHAR && (k.mods & MORI_MOD_CTRL) && k.cp == 'c'))) {
+    /* Escape cancels any pending prefix or numeric count immediately. */
+    if ((ed->pending_node || ed->count_prefix > 0) &&
+        (k.code == MORI_KEY_ESC ||
+         (k.code == MORI_KEY_CHAR && (k.mods & MORI_MOD_CTRL) && k.cp == 'c'))) {
         ed->pending_node = NULL;
+        ed->count_prefix = 0;
         return;
+    }
+
+    /* Numeric count prefix accumulation (e.g. 20j, 15k, 3w, 4x, 20gg, 2f,) */
+    if (!ed->pending_node && k.code == MORI_KEY_CHAR &&
+        !(k.mods & (MORI_MOD_CTRL | MORI_MOD_ALT | MORI_MOD_SUPER))) {
+        if ((k.cp >= '1' && k.cp <= '9') || (k.cp == '0' && ed->count_prefix > 0)) {
+            size_t digit = (size_t)(k.cp - '0');
+            if (ed->count_prefix < 100000) {
+                ed->count_prefix = ed->count_prefix * 10 + digit;
+            }
+            return;
+        }
     }
 
     const MoriKeyNode *cur = ed->pending_node ? ed->pending_node : ed->keymap.root;
@@ -1579,17 +1637,22 @@ static void handle_normal_or_select_key(MoriEditor *ed, MoriKey k) {
             sb_free(&kfmt);
             ed->pending_node = NULL;
         }
+        ed->count_prefix = 0;
         return;
     }
 
     if (next->child_count > 0) {
+        /* Preserve count_prefix across prefix keys (e.g. 20gg, 3]p). */
         ed->pending_node = next;
         return;
     }
 
+    size_t cnt = ed->count_prefix;
+    bool has_cnt = (cnt > 0);
     ed->pending_node = NULL;
+    ed->count_prefix = 0;
     if (next->action) {
-        editor_exec_action(ed, str8_from_cstr(next->action));
+        editor_exec_action_n(ed, str8_from_cstr(next->action), cnt, has_cnt);
     }
 }
 
@@ -2035,7 +2098,11 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
         if (gw > 0) {
             char numbuf[32];
             int digits = (int)gw - 2;
-            snprintf(numbuf, sizeof(numbuf), "%*zu ", digits, line_idx + 1);
+            size_t display_num = line_idx + 1;
+            if (ed->config.relative_line_numbers && !is_cur_line) {
+                display_num = (line_idx > pri_line) ? (line_idx - pri_line) : (pri_line - line_idx);
+            }
+            snprintf(numbuf, sizeof(numbuf), "%*zu ", digits, display_num);
             grid_put_str(grid, sr, w->col, gw, str8_from_cstr(numbuf),
                          is_cur_line ? st_gut_cur : st_gutter);
         }
@@ -2250,6 +2317,15 @@ void editor_render(MoriEditor *ed, MoriGrid *grid) {
             MoriStyle st_msg = st_base;
             if (ed->status_is_err) { st_msg.fg = fg_err; st_msg.attr = MORI_ATTR_BOLD; }
             grid_put_str(grid, brow, 0, cols, sb_as_str8(&ed->status_msg), st_msg);
+        }
+        if (ed->count_prefix > 0) {
+            char cbuf[32];
+            int clen = snprintf(cbuf, sizeof(cbuf), "%zu ", ed->count_prefix);
+            if (clen > 0 && (uint16_t)clen < cols) {
+                MoriStyle st_cnt = { .fg = th->gutter_cur, .bg = bg_main, .attr = MORI_ATTR_BOLD };
+                grid_put_str(grid, brow, (uint16_t)(cols - (uint16_t)clen), (uint16_t)clen,
+                             (Str8){ .data = cbuf, .len = (size_t)clen }, st_cnt);
+            }
         }
         MoriCursorStyle cstyle = MORI_CURSOR_BLOCK;
         if (ed->mode == MORI_MODE_INSERT) cstyle = MORI_CURSOR_BAR;

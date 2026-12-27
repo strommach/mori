@@ -328,8 +328,9 @@ void keymap_load_defaults(MoriKeymap *km) {
 
     /* Goto menu (`g`) */
     keymap_set_group(km, "g",  "goto");
-    keymap_bind(km, "g g",     "goto-top",           "file start");
-    keymap_bind(km, "g e",     "goto-bottom",        "file end");
+    keymap_bind(km, "g g",     "goto-top",           "file start / line N");
+    keymap_bind(km, "g e",     "goto-bottom",        "file end / line N");
+    keymap_bind(km, "G",       "goto-bottom",        "file end / line N");
     keymap_bind(km, "g h",     "goto-line-start",    "line start");
     keymap_bind(km, "g l",     "goto-line-end",      "line end");
     keymap_bind(km, "g s",     "goto-first-nonblank","first non-blank");

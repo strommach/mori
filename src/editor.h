@@ -79,6 +79,8 @@ typedef struct {
     MoriKeymap keymap;
     const MoriKeyNode *pending_node;
     MoriCharOp pending_charop;
+    size_t count_prefix;
+    size_t pending_charop_count;
 
     MoriPromptKind prompt_kind;
     StrBuf prompt_buf;
@@ -122,6 +124,7 @@ uint32_t editor_set_output_buffer(MoriEditor *ed, const char *name,
 
 void editor_handle_event(MoriEditor *ed, const MoriEvent *ev);
 bool editor_exec_action(MoriEditor *ed, Str8 action);
+bool editor_exec_action_n(MoriEditor *ed, Str8 action, size_t count, bool has_count);
 void editor_exec_command(MoriEditor *ed, Str8 cmdline);
 void editor_render(MoriEditor *ed, MoriGrid *grid);
 

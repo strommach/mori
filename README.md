@@ -43,6 +43,7 @@ Press any prefix (`g`, `m`, `[`, `]`, `Space`) to open the live floating **which
 
 | Keys | Action |
 | :--- | :--- |
+| `[count]` + motion | Repeat motions (`20j`, `15k`, `5l`, `3w`, `4x`, `3C`, `2f,`, `3u`, `20gg`, `20G`) |
 | `h j k l` / `H J K L` | Move / Kakoune Shift-extend |
 | `v` / `Esc` / `;` / `Alt-;` | Helix sticky Select mode / collapse / flip anchor & head |
 | `w b e` / `x` / `f t F T` | Word motions / select line (repeat extends) / jump-to-char |
@@ -53,7 +54,7 @@ Press any prefix (`g`, `m`, `[`, `]`, `Space`) to open the live floating **which
 | `i a I A o O` | Insert before / append after / line start / line end / open line |
 | `y d c p P R` | Yank / delete / change / paste after / before / replace |
 | `u` / `U` (`Ctrl-r`) | Branching undo / redo (restores text and all selections) |
-| `g` (`g e h l s f n p`) | Goto top / bottom / line start / end / non-blank / `file:line:col` / next / prev buffer |
+| `g` (`g e h l s f n p`) / `G` | Goto top/line `N` / bottom/line `N` / line start/end/non-blank / `file:line:col` / next/prev buffer |
 | `m` (`m i a s d`) | Match bracket / select inside / around / surround add / delete |
 | `[` / `]` (`p s b q Space`) | Prev / next paragraph, search, buffer, output location, blank line |
 | `Space f` / `Space b` | Fuzzy file picker (`.gitignore`-aware) / fuzzy buffer picker |
@@ -61,7 +62,7 @@ Press any prefix (`g`, `m`, `[`, `]`, `Space`) to open the live floating **which
 | `Space /` / `Space !` | Project grep (`*grep*`) / shell command (`*cmd*`); `Enter` jumps to `file:line:col` |
 | `Space d` / `Space p` | Close buffer / toggle pin |
 | `|` / `!` / `Alt-!` / `$` | Pipe replace / insert before / insert after / filter selections by exit code |
-| `:w :q :wq :e :bd :reload :syntax :set` | Command mode (any named action is also callable from `:`) |
+| `:w :q :wq :e :bd :reload :syntax :set` | Command mode (`:set relative on`, `:set tab_width 2`, etc.; any action is callable) |
 
 ---
 

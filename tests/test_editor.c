@@ -294,6 +294,74 @@ TEST(test_editor_syntax_render_and_config_reload) {
     unlink(cfgfile);
 }
 
+TEST(test_editor_count_prefixes_and_relative_lines) {
+    MoriEditor ed;
+    editor_init(&ed, 20, 60);
+    MoriBufferEntry *be = editor_active_buffer(&ed);
+    buf_free(&be->buf);
+
+    StrBuf lines;
+    sb_init(&lines);
+    for (int i = 1; i <= 50; i++) {
+        sb_push_fmt(&lines, "line %02d alpha beta gamma delta\n", i);
+    }
+    buf_init_from_str(&be->buf, lines.data, lines.len);
+    sb_free(&lines);
+    selset_reset_single(&editor_active_window(&ed)->sels, sel_single_at(&be->buf, 0));
+
+    /* 20j -> jumps down 20 lines (from line 0 to line 20 = "line 21") */
+    send_str(&ed, "20j");
+    size_t l = 0, c = 0;
+    MoriWindow *aw = editor_active_window(&ed);
+    buf_byte_to_line_col(&be->buf, sel_cursor_start(&be->buf, selset_primary(&aw->sels)), &l, &c);
+    ASSERT_EQ_SIZE(20, l);
+
+    /* 5k -> jumps up 5 lines (to line 15) */
+    send_str(&ed, "5k");
+    buf_byte_to_line_col(&be->buf, sel_cursor_start(&be->buf, selset_primary(&aw->sels)), &l, &c);
+    ASSERT_EQ_SIZE(15, l);
+
+    /* 10l -> moves 10 chars right */
+    send_str(&ed, "10l");
+    buf_byte_to_line_col(&be->buf, sel_cursor_start(&be->buf, selset_primary(&aw->sels)), &l, &c);
+    ASSERT_EQ_SIZE(10, c);
+
+    /* 35gg -> jumps to 1-based line 35 (0-based 34) */
+    send_str(&ed, "35gg");
+    buf_byte_to_line_col(&be->buf, sel_cursor_start(&be->buf, selset_primary(&aw->sels)), &l, &c);
+    ASSERT_EQ_SIZE(34, l);
+
+    /* 12G -> jumps to 1-based line 12 (0-based 11) */
+    send_str(&ed, "12G");
+    buf_byte_to_line_col(&be->buf, sel_cursor_start(&be->buf, selset_primary(&aw->sels)), &l, &c);
+    ASSERT_EQ_SIZE(11, l);
+
+    /* 4x -> selects 4 lines */
+    send_str(&ed, "4x");
+    MoriSel p = selset_primary(&aw->sels);
+    size_t l_start = 0, l_end = 0;
+    buf_byte_to_line_col(&be->buf, p.start, &l_start, NULL);
+    buf_byte_to_line_col(&be->buf, p.end - 1, &l_end, NULL);
+    ASSERT_EQ_SIZE(11, l_start);
+    ASSERT_EQ_SIZE(14, l_end);
+
+    /* 3C -> adds 3 cursors below (total 4 cursors) */
+    send_str(&ed, ";3C");
+    ASSERT_EQ_SIZE(4, aw->sels.count);
+
+    /* Esc clears pending count cleanly */
+    send_str(&ed, "42");
+    ASSERT_EQ_SIZE(42, ed.count_prefix);
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    ASSERT_EQ_SIZE(0, ed.count_prefix);
+
+    /* Relative line numbers option */
+    editor_exec_command(&ed, STR8_LIT("set relative on"));
+    ASSERT(ed.config.relative_line_numbers);
+
+    editor_free(&ed);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
@@ -301,4 +369,5 @@ void run_editor_tests(void) {
     RUN_TEST(test_editor_buffers_splits_picker_and_output_jump);
     RUN_TEST(test_editor_selection_piping);
     RUN_TEST(test_editor_syntax_render_and_config_reload);
+    RUN_TEST(test_editor_count_prefixes_and_relative_lines);
 }

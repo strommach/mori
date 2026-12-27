@@ -43,6 +43,7 @@ void config_init_defaults(MoriConfig *cfg) {
     cfg->tab_width = 4;
     cfg->scrolloff = 5;
     cfg->line_numbers = true;
+    cfg->relative_line_numbers = false;
     cfg->syntax_enabled = true;
     theme_init_forest(&cfg->theme);
 }
@@ -110,6 +111,8 @@ bool config_apply_toml(MoriConfig *cfg, MoriKeymap *km,
         }
         toml_datum_t ln = toml_seek(ed, "line_numbers");
         if (ln.type == TOML_BOOLEAN) cfg->line_numbers = ln.u.boolean;
+        toml_datum_t rln = toml_seek(ed, "relative_line_numbers");
+        if (rln.type == TOML_BOOLEAN) cfg->relative_line_numbers = rln.u.boolean;
         toml_datum_t sy = toml_seek(ed, "syntax");
         if (sy.type == TOML_BOOLEAN) cfg->syntax_enabled = sy.u.boolean;
     }

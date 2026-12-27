@@ -31,6 +31,7 @@ typedef struct {
     uint32_t tab_width;
     uint32_t scrolloff;
     bool line_numbers;
+    bool relative_line_numbers;
     bool syntax_enabled;
     MoriTheme theme;
 } MoriConfig;
