@@ -96,6 +96,7 @@ typedef struct {
     bool insert_dirty;
 
     StrBuf yank_reg;
+    StrBuf osc52_pending;
     StrBuf status_msg;
     bool status_is_err;
 

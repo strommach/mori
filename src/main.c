@@ -90,6 +90,10 @@ int main(int argc, char **argv) {
     sb_init(&frame);
 
     while (ed.running) {
+        if (ed.osc52_pending.len > 0) {
+            (void)tty_write_all(tty, ed.osc52_pending.data, ed.osc52_pending.len);
+            sb_clear(&ed.osc52_pending);
+        }
         if (ed.needs_render) {
             editor_render(&ed, &grid);
             render_diff_to_sb(&grid, &frame);

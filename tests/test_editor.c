@@ -1,4 +1,5 @@
 #include "test.h"
+#include "clipboard.h"
 #include "editor.h"
 
 #include <unistd.h>
@@ -362,6 +363,47 @@ TEST(test_editor_count_prefixes_and_relative_lines) {
     editor_free(&ed);
 }
 
+TEST(test_editor_system_clipboard) {
+    StrBuf mock_clip;
+    sb_init(&mock_clip);
+    clipboard_set_test_buffer(&mock_clip);
+
+    MoriEditor ed;
+    editor_init(&ed, 20, 60);
+    ASSERT(ed.config.system_clipboard);
+
+    /* Simulate copying text in another app -> `p` in mori pastes it immediately! */
+    sb_push_cstr(&mock_clip, "from browser");
+    send_str(&ed, "p");
+    assert_ed_buf(&ed, "from browser");
+
+    /* Yank in mori (`%y`) syncs directly to system clipboard! */
+    send_str(&ed, "%cmori code");
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    send_str(&ed, "%y");
+    ASSERT_EQ_STR("mori code", sb_cstr(&mock_clip));
+
+    /* Multi-selection `Space Y` joins selections with '\n' into system clipboard */
+    send_str(&ed, "%s[a-z]+");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    send_str(&ed, " Y");
+    ASSERT_EQ_STR("mori\ncode", sb_cstr(&mock_clip));
+
+    /* `:set clipboard off` disconnects normal y/p while `Space y`/`Space P` remain explicit */
+    editor_exec_command(&ed, STR8_LIT("set clipboard off"));
+    ASSERT(!ed.config.system_clipboard);
+    sb_clear(&mock_clip);
+    sb_push_cstr(&mock_clip, "EXTERNAL");
+    send_str(&ed, ",ghwy"); /* internal yank "mori " does NOT overwrite mock_clip */
+    ASSERT_EQ_STR("EXTERNAL", sb_cstr(&mock_clip));
+    send_str(&ed, "% R");  /* explicit `Space R` replaces with system clipboard "EXTERNAL" */
+    assert_ed_buf(&ed, "EXTERNAL");
+
+    editor_free(&ed);
+    clipboard_set_test_buffer(NULL);
+    sb_free(&mock_clip);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
@@ -370,4 +412,5 @@ void run_editor_tests(void) {
     RUN_TEST(test_editor_selection_piping);
     RUN_TEST(test_editor_syntax_render_and_config_reload);
     RUN_TEST(test_editor_count_prefixes_and_relative_lines);
+    RUN_TEST(test_editor_system_clipboard);
 }

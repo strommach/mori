@@ -1,4 +1,5 @@
 #include "test.h"
+#include "clipboard.h"
 
 #include "pcre2.h"
 #include "stb_ds.h"
@@ -82,7 +83,16 @@ int main(void) {
     run_ipc_tests();
     run_syntax_tests();
     run_config_tests();
+
+    /* Isolate host system clipboard during editor & fuzz tests. */
+    StrBuf test_clip;
+    sb_init(&test_clip);
+    clipboard_set_test_buffer(&test_clip);
     run_editor_tests();
+    clipboard_set_test_buffer(&test_clip);
     run_stress_tests();
+    clipboard_set_test_buffer(NULL);
+    sb_free(&test_clip);
+
     TEST_SUMMARY();
 }

@@ -33,6 +33,7 @@ typedef struct {
     bool line_numbers;
     bool relative_line_numbers;
     bool syntax_enabled;
+    bool system_clipboard;
     MoriTheme theme;
 } MoriConfig;
 

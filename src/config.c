@@ -45,6 +45,7 @@ void config_init_defaults(MoriConfig *cfg) {
     cfg->line_numbers = true;
     cfg->relative_line_numbers = false;
     cfg->syntax_enabled = true;
+    cfg->system_clipboard = true;
     theme_init_forest(&cfg->theme);
 }
 
@@ -115,6 +116,8 @@ bool config_apply_toml(MoriConfig *cfg, MoriKeymap *km,
         if (rln.type == TOML_BOOLEAN) cfg->relative_line_numbers = rln.u.boolean;
         toml_datum_t sy = toml_seek(ed, "syntax");
         if (sy.type == TOML_BOOLEAN) cfg->syntax_enabled = sy.u.boolean;
+        toml_datum_t cb = toml_seek(ed, "system_clipboard");
+        if (cb.type == TOML_BOOLEAN) cfg->system_clipboard = cb.u.boolean;
     }
 
     /* [theme] */

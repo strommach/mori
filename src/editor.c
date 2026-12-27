@@ -1,4 +1,5 @@
 #include "editor.h"
+#include "clipboard.h"
 #include "pipe.h"
 
 #include <ctype.h>
@@ -161,6 +162,20 @@ static void yank_primary(MoriEditor *ed) {
     MoriSel p = selset_primary(&w->sels);
     sb_clear(&ed->yank_reg);
     buf_read_range_sb(&be->buf, p.start, p.end - p.start, &ed->yank_reg);
+    if (ed->config.system_clipboard && ed->yank_reg.len > 0) {
+        (void)clipboard_set(sb_as_str8(&ed->yank_reg), &ed->osc52_pending);
+    }
+}
+
+static Str8 resolve_paste_text(MoriEditor *ed, bool force_clipboard, StrBuf *scratch) {
+    sb_clear(scratch);
+    if (force_clipboard || ed->config.system_clipboard) {
+        if (clipboard_get(scratch) && scratch->len > 0) {
+            return sb_as_str8(scratch);
+        }
+        if (force_clipboard) return STR8_EMPTY;
+    }
+    return sb_as_str8(&ed->yank_reg);
 }
 
 static bool set_search_pattern(MoriEditor *ed, Str8 pat, uint32_t flags) {
@@ -901,8 +916,13 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
         } else if (str8_eq(key, STR8_LIT("syntax"))) {
             ed->config.syntax_enabled = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
             set_status(ed, false, "syntax = %s", ed->config.syntax_enabled ? "on" : "off");
+        } else if (str8_eq(key, STR8_LIT("clipboard")) || str8_eq(key, STR8_LIT("system_clipboard"))) {
+            ed->config.system_clipboard = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
+            set_status(ed, false, "system_clipboard = %s (%s)",
+                       ed->config.system_clipboard ? "on" : "off",
+                       clipboard_backend_name(clipboard_detect()));
         } else {
-            set_status(ed, true, "usage: :set <tab_width|line_numbers|relative|syntax> <value>");
+            set_status(ed, true, "usage: :set <tab_width|line_numbers|relative|syntax|clipboard> <value>");
         }
         return;
     }
@@ -1194,7 +1214,43 @@ bool editor_exec_action_n(MoriEditor *ed, Str8 action, size_t count, bool has_co
 
     if (str8_eq(action, STR8_LIT("yank"))) {
         yank_primary(ed);
-        set_status(ed, false, "yanked %zu bytes", ed->yank_reg.len);
+        set_status(ed, false, ed->config.system_clipboard ? "yanked %zu bytes (+clipboard)" : "yanked %zu bytes",
+                   ed->yank_reg.len);
+        ed->mode = MORI_MODE_NORMAL;
+        return true;
+    }
+    if (str8_eq(action, STR8_LIT("yank-clipboard"))) {
+        MoriSel p = selset_primary(&w->sels);
+        sb_clear(&ed->yank_reg);
+        buf_read_range_sb(&be->buf, p.start, p.end - p.start, &ed->yank_reg);
+        if (ed->yank_reg.len > 0 && clipboard_set(sb_as_str8(&ed->yank_reg), &ed->osc52_pending)) {
+            set_status(ed, false, "copied %zu bytes to clipboard", ed->yank_reg.len);
+        } else {
+            set_status(ed, true, "clipboard copy unavailable");
+        }
+        ed->mode = MORI_MODE_NORMAL;
+        return true;
+    }
+    if (str8_eq(action, STR8_LIT("yank-clipboard-all"))) {
+        selset_normalize(&w->sels, &be->buf);
+        StrBuf joined, tmp;
+        sb_init(&joined);
+        sb_init(&tmp);
+        for (size_t i = 0; i < w->sels.count; i++) {
+            if (i > 0) sb_push_char(&joined, '\n');
+            MoriSel s = w->sels.items[i];
+            buf_read_range_sb(&be->buf, s.start, s.end - s.start, &tmp);
+            sb_push_str8(&joined, sb_as_str8(&tmp));
+        }
+        sb_free(&tmp);
+        sb_clear(&ed->yank_reg);
+        sb_push_str8(&ed->yank_reg, sb_as_str8(&joined));
+        if (joined.len > 0 && clipboard_set(sb_as_str8(&joined), &ed->osc52_pending)) {
+            set_status(ed, false, "copied %zu sel(s) (%zu bytes) to clipboard", w->sels.count, joined.len);
+        } else {
+            set_status(ed, true, "clipboard copy unavailable");
+        }
+        sb_free(&joined);
         ed->mode = MORI_MODE_NORMAL;
         return true;
     }
@@ -1213,30 +1269,34 @@ bool editor_exec_action_n(MoriEditor *ed, Str8 action, size_t count, bool has_co
         enter_insert_mode(ed, false, true);
         return true;
     }
-    if (str8_eq(action, STR8_LIT("paste-after"))) {
+    if (str8_eq(action, STR8_LIT("paste-after")) || str8_eq(action, STR8_LIT("paste-before")) ||
+        str8_eq(action, STR8_LIT("paste-clipboard"))) {
         if (be->buf.readonly) { set_status(ed, true, "buffer is read-only"); return true; }
-        if (ed->yank_reg.len > 0) {
-            selset_insert_after(&w->sels, &be->buf, ed->yank_reg.data, ed->yank_reg.len, true);
+        bool force_clip = str8_eq(action, STR8_LIT("paste-clipboard"));
+        bool before = str8_eq(action, STR8_LIT("paste-before"));
+        StrBuf clip_tmp;
+        sb_init(&clip_tmp);
+        Str8 text = resolve_paste_text(ed, force_clip, &clip_tmp);
+        if (text.len > 0) {
+            if (before) selset_insert_before(&w->sels, &be->buf, text.data, text.len, true);
+            else        selset_insert_after(&w->sels, &be->buf, text.data, text.len, true);
             sync_other_windows_for_buf(ed, be->id, w->id);
+        } else if (force_clip) {
+            set_status(ed, false, "system clipboard is empty");
         }
+        sb_free(&clip_tmp);
         ed->mode = MORI_MODE_NORMAL;
         return true;
     }
-    if (str8_eq(action, STR8_LIT("paste-before"))) {
+    if (str8_eq(action, STR8_LIT("replace-yank")) || str8_eq(action, STR8_LIT("replace-clipboard"))) {
         if (be->buf.readonly) { set_status(ed, true, "buffer is read-only"); return true; }
-        if (ed->yank_reg.len > 0) {
-            selset_insert_before(&w->sels, &be->buf, ed->yank_reg.data, ed->yank_reg.len, true);
-            sync_other_windows_for_buf(ed, be->id, w->id);
-        }
-        ed->mode = MORI_MODE_NORMAL;
-        return true;
-    }
-    if (str8_eq(action, STR8_LIT("replace-yank"))) {
-        if (be->buf.readonly) { set_status(ed, true, "buffer is read-only"); return true; }
-        selset_replace_all(&w->sels, &be->buf,
-                           ed->yank_reg.data ? ed->yank_reg.data : "",
-                           ed->yank_reg.len, true);
+        bool force_clip = str8_eq(action, STR8_LIT("replace-clipboard"));
+        StrBuf clip_tmp;
+        sb_init(&clip_tmp);
+        Str8 text = resolve_paste_text(ed, force_clip, &clip_tmp);
+        selset_replace_all(&w->sels, &be->buf, text.data ? text.data : "", text.len, true);
         sync_other_windows_for_buf(ed, be->id, w->id);
+        sb_free(&clip_tmp);
         ed->mode = MORI_MODE_NORMAL;
         return true;
     }
@@ -1706,6 +1766,7 @@ void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols) {
     sb_init(&ed->prompt_buf);
     sb_init(&ed->last_search_pat);
     sb_init(&ed->yank_reg);
+    sb_init(&ed->osc52_pending);
     sb_init(&ed->status_msg);
 
     MoriBufferEntry *scratch = create_buffer_entry(ed, "*scratch*", true, false);
@@ -1737,6 +1798,7 @@ void editor_free(MoriEditor *ed) {
     sb_free(&ed->prompt_buf);
     sb_free(&ed->last_search_pat);
     sb_free(&ed->yank_reg);
+    sb_free(&ed->osc52_pending);
     sb_free(&ed->status_msg);
     memset(ed, 0, sizeof(*ed));
 }

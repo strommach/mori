@@ -373,6 +373,10 @@ void keymap_load_defaults(MoriKeymap *km) {
     keymap_bind(km, "<space> s",      "prompt-select-re", "select regex");
     keymap_bind(km, "<space> d",      "buffer-close",     "close buffer");
     keymap_bind(km, "<space> p",      "buffer-pin",       "pin buffer");
+    keymap_bind(km, "<space> y",      "yank-clipboard",   "yank clipboard");
+    keymap_bind(km, "<space> Y",      "yank-clipboard-all","yank all clip");
+    keymap_bind(km, "<space> P",      "paste-clipboard",  "paste clipboard");
+    keymap_bind(km, "<space> R",      "replace-clipboard","replace clip");
     keymap_bind(km, "<space> a",      "select-all",       "select buffer");
     keymap_bind(km, "<space> q",      "quit",             "quit");
 
