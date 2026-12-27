@@ -63,6 +63,7 @@ extern void run_ipc_tests(void);
 extern void run_syntax_tests(void);
 extern void run_config_tests(void);
 extern void run_editor_tests(void);
+extern void run_stress_tests(void);
 
 int main(void) {
     fprintf(stderr, "Running mori test suite:\n");
@@ -80,5 +81,6 @@ int main(void) {
     run_syntax_tests();
     run_config_tests();
     run_editor_tests();
+    run_stress_tests();
     TEST_SUMMARY();
 }

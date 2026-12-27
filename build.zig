@@ -229,6 +229,7 @@ pub fn build(b: *std.Build) void {
             "test_syntax.c",
             "test_config.c",
             "test_editor.c",
+            "test_stress.c",
         },
         .flags = c_flags,
     });
