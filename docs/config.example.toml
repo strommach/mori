@@ -1,0 +1,38 @@
+# Example mori configuration (~/.config/mori/config.toml)
+# Reload live inside mori with `:reload`
+
+[editor]
+tab_width = 4
+scrolloff = 5
+line_numbers = true
+syntax = true
+
+[theme]
+# Mori Forest dark palette (override any color with "#RRGGBB")
+bg         = "#141A17"
+bg_curline = "#1B231F"
+fg         = "#DCE2D4"
+gutter     = "#55665B"
+gutter_cur = "#A7C98F"
+sel_bg     = "#2B4438"
+cursor_pri = "#95C27D"
+cursor_sec = "#6C9683"
+status_bg  = "#1E2823"
+status_fg  = "#C6D0BE"
+err        = "#E06C75"
+
+# Syntax highlight colors
+comment    = "#617568"
+string     = "#98C379"
+number     = "#D19A66"
+keyword    = "#C688D6"
+type       = "#E5C07B"
+constant   = "#D19A66"
+function   = "#7BB3D4"
+preproc    = "#6AB5A5"
+operator   = "#8FA396"
+
+[keys.normal]
+# Bind any space-separated key sequence to a built-in action name
+# "<space> r" = "reload"
+# "g d"       = "goto-location"
