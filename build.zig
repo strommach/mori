@@ -78,6 +78,7 @@ const core_sources: []const []const u8 = &.{
     "render.c",
     "keymap.c",
     "picker.c",
+    "layout.c",
     "editor.c",
 };
 
@@ -218,6 +219,7 @@ pub fn build(b: *std.Build) void {
             "test_render.c",
             "test_keymap.c",
             "test_picker.c",
+            "test_layout.c",
             "test_editor.c",
         },
         .flags = c_flags,
