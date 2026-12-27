@@ -20,10 +20,11 @@ static void send_str(MoriEditor *ed, const char *s) {
     }
 }
 
-static void assert_ed_buf(const MoriEditor *ed, const char *expected) {
+static void assert_ed_buf(MoriEditor *ed, const char *expected) {
+    MoriBufferEntry *be = editor_active_buffer(ed);
     StrBuf sb;
     sb_init(&sb);
-    buf_to_strbuf(&ed->buf, &sb);
+    buf_to_strbuf(&be->buf, &sb);
     if (strcmp(sb_cstr(&sb), expected) != 0) {
         fprintf(stderr, "        expected \"%s\", got \"%s\"\n", expected, sb_cstr(&sb));
         mori_current_failed = 1;
@@ -35,7 +36,6 @@ TEST(test_editor_modal_insert_delete_undo) {
     MoriEditor ed;
     editor_init(&ed, 24, 80);
 
-    /* Insert "hello world" and exit Insert mode */
     send_str(&ed, "i");
     ASSERT_EQ_INT(MORI_MODE_INSERT, ed.mode);
     send_str(&ed, "hello world");
@@ -43,7 +43,6 @@ TEST(test_editor_modal_insert_delete_undo) {
     ASSERT_EQ_INT(MORI_MODE_NORMAL, ed.mode);
     assert_ed_buf(&ed, "hello world");
 
-    /* Goto start (`gh`), select word (`w`), change (`c`) to "mori " */
     send_str(&ed, "gh");
     send_str(&ed, "w");
     send_str(&ed, "c");
@@ -52,21 +51,18 @@ TEST(test_editor_modal_insert_delete_undo) {
     send_key(&ed, MORI_KEY_ESC, 0, 0);
     assert_ed_buf(&ed, "mori world");
 
-    /* Undo once -> restores "hello world" atomically! */
     send_str(&ed, "u");
     assert_ed_buf(&ed, "hello world");
 
-    /* Redo (`U`) -> back to "mori world" */
     send_str(&ed, "U");
     assert_ed_buf(&ed, "mori world");
 
-    /* Yank + paste with Helix sticky Select mode (`v`) */
-    send_str(&ed, "ghvlll"); /* selects "mori" */
+    send_str(&ed, "ghvlll");
     ASSERT_EQ_INT(MORI_MODE_SELECT, ed.mode);
     send_str(&ed, "y");
     ASSERT_EQ_INT(MORI_MODE_NORMAL, ed.mode);
     ASSERT_EQ_STR("mori", sb_cstr(&ed.yank_reg));
-    send_str(&ed, "glp"); /* goto end, paste after */
+    send_str(&ed, "glp");
     assert_ed_buf(&ed, "mori worldmori");
 
     editor_free(&ed);
@@ -84,12 +80,10 @@ TEST(test_editor_command_mode_and_render) {
     send_str(&ed, "line two");
     send_key(&ed, MORI_KEY_ESC, 0, 0);
 
-    /* :w /tmp/mori_editor_test.txt */
     send_str(&ed, ":w /tmp/mori_editor_test.txt");
     send_key(&ed, MORI_KEY_ENTER, 0, 0);
-    ASSERT(!buf_is_dirty(&ed.buf));
+    ASSERT(!buf_is_dirty(&editor_active_buffer(&ed)->buf));
 
-    /* Render into a grid and verify output contains status pill and content */
     MoriGrid grid;
     grid_init(&grid, 10, 40);
     editor_render(&ed, &grid);
@@ -98,10 +92,8 @@ TEST(test_editor_command_mode_and_render) {
     render_diff_to_sb(&grid, &out);
     ASSERT(strstr(sb_cstr(&out), "NOR") != NULL);
     ASSERT(strstr(sb_cstr(&out), "line one") != NULL);
-    /* Cursor highlights the last char 'o' with a distinct SGR sequence */
     ASSERT(strstr(sb_cstr(&out), "line tw") != NULL);
 
-    /* :q should cleanly set running = false when unmodified */
     send_str(&ed, ":q");
     send_key(&ed, MORI_KEY_ENTER, 0, 0);
     ASSERT(!ed.running);
@@ -115,11 +107,11 @@ TEST(test_editor_command_mode_and_render) {
 TEST(test_editor_which_key_and_multi_selection_ux) {
     MoriEditor ed;
     editor_init(&ed, 20, 70);
-    buf_free(&ed.buf);
-    buf_init_from_str(&ed.buf, "foo = (one)\nbar = (two)\nfoo = (three)\n", 38);
-    selset_reset_single(&ed.sels, sel_single_at(&ed.buf, 0));
+    MoriBufferEntry *be = editor_active_buffer(&ed);
+    buf_free(&be->buf);
+    buf_init_from_str(&be->buf, "foo = (one)\nbar = (two)\nfoo = (three)\n", 38);
+    selset_reset_single(&editor_active_window(&ed)->sels, sel_single_at(&be->buf, 0));
 
-    /* Press `g`: pending_node is set and which-key popup renders "goto" & "file start"! */
     send_str(&ed, "g");
     ASSERT(ed.pending_node != NULL);
 
@@ -132,32 +124,27 @@ TEST(test_editor_which_key_and_multi_selection_ux) {
     ASSERT(strstr(sb_cstr(&out), "goto") != NULL);
     ASSERT(strstr(sb_cstr(&out), "file start") != NULL);
 
-    /* Esc clears pending prefix */
     send_key(&ed, MORI_KEY_ESC, 0, 0);
     ASSERT(ed.pending_node == NULL);
 
-    /* Select all (`%`), `s` prompt `foo`, `c` change both to `mori` simultaneously! */
     send_str(&ed, "%sfoo");
     send_key(&ed, MORI_KEY_ENTER, 0, 0);
-    ASSERT_EQ_SIZE(2, ed.sels.count);
+    ASSERT_EQ_SIZE(2, editor_active_window(&ed)->sels.count);
 
     send_str(&ed, "cmori");
     send_key(&ed, MORI_KEY_ESC, 0, 0);
     assert_ed_buf(&ed, "mori = (one)\nbar = (two)\nmori = (three)\n");
 
-    /* Search `/` for "two", surround inner with `[` via `ms[`! */
     send_str(&ed, "/two");
     send_key(&ed, MORI_KEY_ENTER, 0, 0);
     send_str(&ed, "ms[");
     assert_ed_buf(&ed, "mori = (one)\nbar = ([two])\nmori = (three)\n");
 
-    /* Undo restores before surround */
     send_str(&ed, "u");
     assert_ed_buf(&ed, "mori = (one)\nbar = (two)\nmori = (three)\n");
 
-    /* Copy cursor down (`C`) + insert prefix across 2 lines */
     send_str(&ed, "ggC");
-    ASSERT_EQ_SIZE(2, ed.sels.count);
+    ASSERT_EQ_SIZE(2, editor_active_window(&ed)->sels.count);
     send_str(&ed, "i// ");
     send_key(&ed, MORI_KEY_ESC, 0, 0);
     assert_ed_buf(&ed, "// mori = (one)\n// bar = (two)\nmori = (three)\n");
@@ -167,8 +154,75 @@ TEST(test_editor_which_key_and_multi_selection_ux) {
     editor_free(&ed);
 }
 
+TEST(test_editor_buffers_splits_picker_and_output_jump) {
+    const char *f1 = "/tmp/mori_v04_a.txt";
+    const char *f2 = "/tmp/mori_v04_b.txt";
+    FILE *fp1 = fopen(f1, "w");
+    fputs("alpha\nbeta\ngamma\n", fp1);
+    fclose(fp1);
+    FILE *fp2 = fopen(f2, "w");
+    fputs("one\ntwo\nthree\n", fp2);
+    fclose(fp2);
+
+    MoriEditor ed;
+    editor_init(&ed, 24, 80);
+
+    ASSERT(editor_open_file(&ed, f1));
+    ASSERT(editor_open_file(&ed, f2));
+    ASSERT_EQ_SIZE(2, ed.buf_count);
+    ASSERT_EQ_STR(f2, editor_active_buffer(&ed)->name);
+
+    /* Open fuzzy buffer picker (`Space b`), filter for `v04_a`, press Enter -> switches to f1! */
+    send_str(&ed, " b");
+    ASSERT_EQ_INT(MORI_MODE_PICKER, ed.mode);
+    send_str(&ed, "v04_a");
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    ASSERT_EQ_INT(MORI_MODE_NORMAL, ed.mode);
+    ASSERT_EQ_STR(f1, editor_active_buffer(&ed)->name);
+
+    /* Pin f1 (`Space p`), verify close (`Space d`) is blocked while pinned */
+    send_str(&ed, " p");
+    ASSERT(editor_active_buffer(&ed)->pinned);
+    send_str(&ed, " d");
+    ASSERT_EQ_SIZE(2, ed.buf_count);
+
+    /* Vertical split (`Space w v`), verify 2 independent windows render cleanly */
+    send_str(&ed, " wv");
+    ASSERT_EQ_SIZE(2, ed.win_count);
+    MoriGrid grid;
+    grid_init(&grid, 24, 80);
+    editor_render(&ed, &grid);
+
+    /* Output buffer with file:line:col -> pressing Enter jumps straight to line 3 of f2! */
+    StrBuf grep_out;
+    sb_init(&grep_out);
+    sb_push_fmt(&grep_out, "%s:3:2:three\n", f2);
+    editor_set_output_buffer(&ed, "*grep*", grep_out.data, grep_out.len, false);
+    sb_free(&grep_out);
+
+    send_key(&ed, MORI_KEY_ENTER, 0, 0);
+    ASSERT_EQ_STR(f2, editor_active_buffer(&ed)->name);
+    size_t line = 0, col = 0;
+    MoriWindow *aw = editor_active_window(&ed);
+    buf_byte_to_line_col(&editor_active_buffer(&ed)->buf,
+                         sel_cursor_start(&editor_active_buffer(&ed)->buf, selset_primary(&aw->sels)),
+                         &line, &col);
+    ASSERT_EQ_SIZE(2, line); /* 0-based line 2 == 1-based line 3! */
+    ASSERT_EQ_SIZE(1, col);  /* 0-based col 1 == 1-based col 2! */
+
+    /* Close other windows (`Space w o`) */
+    send_str(&ed, " wo");
+    ASSERT_EQ_SIZE(1, ed.win_count);
+
+    grid_free(&grid);
+    editor_free(&ed);
+    unlink(f1);
+    unlink(f2);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
     RUN_TEST(test_editor_which_key_and_multi_selection_ux);
+    RUN_TEST(test_editor_buffers_splits_picker_and_output_jump);
 }

@@ -4,6 +4,8 @@
 #include "base.h"
 #include "buf.h"
 #include "keymap.h"
+#include "layout.h"
+#include "picker.h"
 #include "regex.h"
 #include "render.h"
 #include "sel.h"
@@ -18,6 +20,7 @@ typedef enum {
     MORI_MODE_INSERT,
     MORI_MODE_SELECT,
     MORI_MODE_PROMPT,
+    MORI_MODE_PICKER,
 } MoriMode;
 
 typedef enum {
@@ -29,6 +32,8 @@ typedef enum {
     MORI_PROMPT_SPLIT_REGEX,  /* S */
     MORI_PROMPT_KEEP_REGEX,   /* Alt-k */
     MORI_PROMPT_DROP_REGEX,   /* Alt-K */
+    MORI_PROMPT_GREP,         /* Space / */
+    MORI_PROMPT_SHELL,        /* Space ! */
 } MoriPromptKind;
 
 typedef enum {
@@ -44,24 +49,35 @@ typedef enum {
 } MoriCharOp;
 
 typedef struct {
-    MoriBuf buf;
-    MoriSelSet sels;
-    MoriMode mode;
+    MoriBufferEntry *buffers;
+    size_t buf_count;
+    size_t buf_cap;
+    uint32_t next_buf_id;
 
+    MoriWindow *windows;
+    size_t win_count;
+    size_t win_cap;
+    uint32_t next_win_id;
+
+    MoriSplitNode *layout;
+    uint32_t active_win_id;
+
+    uint32_t last_output_buf_id;
+    size_t last_output_line;
+
+    MoriMode mode;
     MoriKeymap keymap;
     const MoriKeyNode *pending_node;
     MoriCharOp pending_charop;
 
     MoriPromptKind prompt_kind;
     StrBuf prompt_buf;
+    MoriPicker picker;
 
     MoriRegex *last_search;
     StrBuf last_search_pat;
 
-    size_t scroll_line;
-    size_t scroll_col;
     uint32_t tab_width;
-
     uint16_t view_rows;
     uint16_t view_cols;
 
@@ -77,7 +93,18 @@ typedef struct {
 
 void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols);
 void editor_free(MoriEditor *ed);
+
+/* Buffer & window helpers */
+MoriWindow *editor_active_window(MoriEditor *ed);
+MoriBufferEntry *editor_active_buffer(MoriEditor *ed);
+MoriBufferEntry *editor_find_buffer(MoriEditor *ed, uint32_t id);
+MoriWindow *editor_find_window(MoriEditor *ed, uint32_t id);
+
 bool editor_open_file(MoriEditor *ed, const char *path);
+bool editor_open_location(MoriEditor *ed, const char *path, size_t line_1based,
+                          size_t col_1based, bool prefer_other_window);
+uint32_t editor_set_output_buffer(MoriEditor *ed, const char *name,
+                                  const char *content, size_t len, bool open_in_split);
 
 void editor_handle_event(MoriEditor *ed, const MoriEvent *ev);
 bool editor_exec_action(MoriEditor *ed, Str8 action);

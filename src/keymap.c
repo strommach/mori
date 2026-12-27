@@ -327,6 +327,12 @@ void keymap_load_defaults(MoriKeymap *km) {
     keymap_bind(km, "g h",     "goto-line-start",    "line start");
     keymap_bind(km, "g l",     "goto-line-end",      "line end");
     keymap_bind(km, "g s",     "goto-first-nonblank","first non-blank");
+    keymap_bind(km, "g f",     "goto-location",      "file:line:col");
+    keymap_bind(km, "g n",     "buffer-next",        "next buffer");
+    keymap_bind(km, "g p",     "buffer-prev",        "prev buffer");
+
+    /* Output buffer jump on Enter */
+    keymap_bind(km, "<ret>",   "output-jump",        "jump / next line");
 
     /* Match & surround menu (`m`) */
     keymap_set_group(km, "m",  "match");
@@ -340,19 +346,39 @@ void keymap_load_defaults(MoriKeymap *km) {
     keymap_set_group(km, "[",  "prev");
     keymap_bind(km, "[ p",     "prev-paragraph",     "prev paragraph");
     keymap_bind(km, "[ s",     "search-prev",        "prev search match");
+    keymap_bind(km, "[ b",     "buffer-prev",        "prev buffer");
+    keymap_bind(km, "[ q",     "loc-prev",           "prev location");
     keymap_bind(km, "[ <space>","add-blank-above",   "blank line above");
 
     keymap_set_group(km, "]",  "next");
     keymap_bind(km, "] p",     "next-paragraph",     "next paragraph");
     keymap_bind(km, "] s",     "search-next",        "next search match");
+    keymap_bind(km, "] b",     "buffer-next",        "next buffer");
+    keymap_bind(km, "] q",     "loc-next",           "next location");
     keymap_bind(km, "] <space>","add-blank-below",   "blank line below");
 
     /* Space leader menu (`<space>`) */
     keymap_set_group(km, "<space>",   "space");
-    keymap_bind(km, "<space> w",      "save",             "save buffer");
-    keymap_bind(km, "<space> q",      "quit",             "quit");
-    keymap_bind(km, "<space> /",      "prompt-search-fwd","search");
+    keymap_bind(km, "<space> f",      "picker-files",     "file picker");
+    keymap_bind(km, "<space> b",      "picker-buffers",   "buffer picker");
+    keymap_bind(km, "<space> /",      "prompt-grep",      "project grep");
+    keymap_bind(km, "<space> !",      "prompt-shell",     "shell -> *cmd*");
     keymap_bind(km, "<space> s",      "prompt-select-re", "select regex");
-    keymap_bind(km, "<space> c",      "collapse-sel",     "collapse sel");
+    keymap_bind(km, "<space> d",      "buffer-close",     "close buffer");
+    keymap_bind(km, "<space> p",      "buffer-pin",       "pin buffer");
     keymap_bind(km, "<space> a",      "select-all",       "select buffer");
+    keymap_bind(km, "<space> q",      "quit",             "quit");
+
+    /* Window split sub-menu (`<space> w`) */
+    keymap_set_group(km, "<space> w", "window");
+    keymap_bind(km, "<space> w v",    "split-vertical",   "vertical split");
+    keymap_bind(km, "<space> w s",    "split-horizontal", "horizontal split");
+    keymap_bind(km, "<space> w h",    "win-left",         "focus left");
+    keymap_bind(km, "<space> w j",    "win-down",         "focus down");
+    keymap_bind(km, "<space> w k",    "win-up",           "focus up");
+    keymap_bind(km, "<space> w l",    "win-right",        "focus right");
+    keymap_bind(km, "<space> w w",    "win-next",         "cycle window");
+    keymap_bind(km, "<space> w q",    "win-close",        "close window");
+    keymap_bind(km, "<space> w o",    "win-only",         "close other wins");
+    keymap_bind(km, "<space> w S",    "save",             "save buffer");
 }

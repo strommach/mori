@@ -11,7 +11,7 @@ static void print_usage(void) {
         "mori %s — fast, lightweight, selection-first text editor\n"
         "\n"
         "Usage:\n"
-        "  mori [options] [file]\n"
+        "  mori [options] [file...]\n"
         "\n"
         "Options:\n"
         "  -h, --help      Show this help message\n"
@@ -24,15 +24,18 @@ static void print_usage(void) {
         "  s S / A-k A-K / C   Regex select / split / filter / cursor below\n"
         "  / ? n N *           Regex search & search selection\n"
         "  g / m / [ ] / Space Prefix menus (with live which-key hints)\n"
-        "  i a I A o O         Insert / append / open line\n"
-        "  y d c p P R         Yank / delete / change / paste / replace\n"
+        "  Space f / Space b   Fuzzy file & buffer pickers\n"
+        "  Space w (v/s/hjkl)  BSP window splits & focus\n"
+        "  Space / / Space !   Project grep & shell command output buffers\n"
         "  u / U               Undo / redo\n"
-        "  :w :q :wq :e :<n>   Command mode\n",
+        "  :w :q :wq :e :bd    Command mode\n",
         MORI_VERSION);
 }
 
 int main(int argc, char **argv) {
-    const char *file_path = NULL;
+    const char *files[128];
+    size_t file_count = 0;
+
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-v") == 0 || strcmp(argv[i], "--version") == 0) {
             printf("mori %s\n", MORI_VERSION);
@@ -42,8 +45,8 @@ int main(int argc, char **argv) {
             print_usage();
             return 0;
         }
-        if (!file_path) {
-            file_path = argv[i];
+        if (file_count < MORI_ARRAY_LEN(files)) {
+            files[file_count++] = argv[i];
         }
     }
 
@@ -61,8 +64,12 @@ int main(int argc, char **argv) {
 
     MoriEditor ed;
     editor_init(&ed, rows, cols);
-    if (file_path) {
-        editor_open_file(&ed, file_path);
+    for (size_t i = 0; i < file_count; i++) {
+        editor_open_file(&ed, files[i]);
+    }
+    if (file_count > 1) {
+        /* Start viewing the first file passed on the command line. */
+        editor_open_file(&ed, files[0]);
     }
 
     StrBuf frame;
