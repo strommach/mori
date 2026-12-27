@@ -41,9 +41,11 @@ TEST(test_picker_filter_and_navigation) {
     ASSERT_EQ_INT(3, picker_selected_item(&p)->id);
 
     /* Render smoke check */
+    MoriTheme th;
+    theme_init_forest(&th);
     MoriGrid grid;
     grid_init(&grid, 20, 70);
-    picker_render(&p, &grid);
+    picker_render(&p, &grid, &th, false);
     StrBuf out;
     sb_init(&out);
     render_diff_to_sb(&grid, &out);

@@ -3,29 +3,12 @@
 
 #include "base.h"
 #include "keymap.h"
-#include "render.h"
 #include "syntax.h"
+#include "theme.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-typedef struct {
-    MoriColor bg;
-    MoriColor bg_curline;
-    MoriColor fg;
-    MoriColor gutter;
-    MoriColor gutter_cur;
-    MoriColor sel_bg;
-    MoriColor cursor_pri;
-    MoriColor cursor_sec;
-    MoriColor status_bg;
-    MoriColor status_fg;
-    MoriColor err;
-
-    MoriColor tok_fg[MORI_TOK_COUNT];
-    uint8_t tok_attr[MORI_TOK_COUNT];
-} MoriTheme;
 
 typedef struct {
     uint32_t tab_width;
@@ -34,13 +17,14 @@ typedef struct {
     bool relative_line_numbers;
     bool syntax_enabled;
     bool system_clipboard;
+    bool high_contrast;
     MoriTheme theme;
 } MoriConfig;
 
-void theme_init_forest(MoriTheme *t);
 void config_init_defaults(MoriConfig *cfg);
 
-/* Parse "#RRGGBB" hex string into MoriColor. */
+/* Parse "#RRGGBB", "RRGGBB", or "default"/"none" into MoriColor. */
+bool config_parse_color(const char *str, MoriColor *out);
 bool config_parse_hex(const char *hex, MoriColor *out);
 
 /* Apply TOML text onto `cfg` and optional `keymap`. */

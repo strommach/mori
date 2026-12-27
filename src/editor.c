@@ -895,6 +895,25 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
         return;
     }
 
+    if (str8_eq(cmd, STR8_LIT("theme"))) {
+        if (arg.len == 0) {
+            set_status(ed, false, "theme: %s (presets: %s)",
+                       ed->config.theme.name, theme_preset_list());
+        } else {
+            StrBuf tname;
+            sb_init(&tname);
+            sb_push_str8(&tname, arg);
+            if (theme_init_preset(&ed->config.theme, sb_cstr(&tname))) {
+                set_status(ed, false, "theme set to %s", ed->config.theme.name);
+            } else {
+                set_status(ed, true, "unknown theme '%s' (presets: %s)",
+                           sb_cstr(&tname), theme_preset_list());
+            }
+            sb_free(&tname);
+        }
+        return;
+    }
+
     if (str8_eq(cmd, STR8_LIT("set"))) {
         size_t sp2 = 0;
         while (sp2 < arg.len && arg.data[sp2] != ' ' && arg.data[sp2] != '\t') sp2++;
@@ -921,8 +940,11 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
             set_status(ed, false, "system_clipboard = %s (%s)",
                        ed->config.system_clipboard ? "on" : "off",
                        clipboard_backend_name(clipboard_detect()));
+        } else if (str8_eq(key, STR8_LIT("high_contrast")) || str8_eq(key, STR8_LIT("hc"))) {
+            ed->config.high_contrast = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
+            set_status(ed, false, "high_contrast = %s", ed->config.high_contrast ? "on" : "off");
         } else {
-            set_status(ed, true, "usage: :set <tab_width|line_numbers|relative|syntax|clipboard> <value>");
+            set_status(ed, true, "usage: :set <tab_width|line_numbers|relative|syntax|clipboard|high_contrast> <value>");
         }
         return;
     }
@@ -1987,18 +2009,14 @@ static void render_which_key(const MoriEditor *ed, MoriGrid *grid) {
     uint16_t cols = grid->cols;
     if (rows < 6 || cols < 26) return;
 
-    MoriColor bg_pop    = mori_hex(0x19231E);
-    MoriColor fg_border = mori_hex(0x466251);
-    MoriColor fg_title  = mori_hex(0xA7C98F);
-    MoriColor fg_key    = mori_hex(0x95C27D);
-    MoriColor fg_group  = mori_hex(0xD19A66);
-    MoriColor fg_desc   = mori_hex(0xDCE2D4);
+    const MoriTheme *th = &ed->config.theme;
+    bool hc = ed->config.high_contrast;
 
-    MoriStyle st_pop    = { .fg = fg_desc,   .bg = bg_pop, .attr = 0 };
-    MoriStyle st_border = { .fg = fg_border, .bg = bg_pop, .attr = 0 };
-    MoriStyle st_title  = { .fg = fg_title,  .bg = bg_pop, .attr = MORI_ATTR_BOLD };
-    MoriStyle st_key    = { .fg = fg_key,    .bg = bg_pop, .attr = MORI_ATTR_BOLD };
-    MoriStyle st_group  = { .fg = fg_group,  .bg = bg_pop, .attr = MORI_ATTR_BOLD };
+    MoriStyle st_pop    = { .fg = th->popup_fg,     .bg = th->popup_bg, .attr = 0 };
+    MoriStyle st_border = { .fg = th->popup_border, .bg = th->popup_bg, .attr = hc ? MORI_ATTR_BOLD : 0 };
+    MoriStyle st_title  = { .fg = th->popup_title,  .bg = th->popup_bg, .attr = MORI_ATTR_BOLD };
+    MoriStyle st_key    = { .fg = th->popup_key,    .bg = th->popup_bg, .attr = MORI_ATTR_BOLD };
+    MoriStyle st_group  = { .fg = th->popup_group,  .bg = th->popup_bg, .attr = MORI_ATTR_BOLD };
 
     size_t count = node->child_count;
     size_t num_cols = (count > 5 && cols >= 56) ? 2 : 1;
@@ -2014,19 +2032,26 @@ static void render_which_key(const MoriEditor *ed, MoriGrid *grid) {
     uint16_t top = (uint16_t)(rows - 2 - box_h);
     uint16_t left = (uint16_t)(cols - box_w - 1);
 
+    const char *tl = hc ? "┏" : "╭";
+    const char *tr = hc ? "┓" : "╮";
+    const char *bl = hc ? "┗" : "╰";
+    const char *br = hc ? "┛" : "╯";
+    const char *hz = hc ? "━" : "─";
+    const char *vt = hc ? "┃" : "│";
+
     grid_fill_rect(grid, top, left, box_h, box_w, st_pop);
-    grid_put_grapheme(grid, top, left, "╭", 3, 1, st_border);
-    grid_put_grapheme(grid, top, (uint16_t)(left + box_w - 1), "╮", 3, 1, st_border);
-    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), left, "╰", 3, 1, st_border);
-    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + box_w - 1), "╯", 3, 1, st_border);
+    grid_put_grapheme(grid, top, left, tl, 3, 1, st_border);
+    grid_put_grapheme(grid, top, (uint16_t)(left + box_w - 1), tr, 3, 1, st_border);
+    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), left, bl, 3, 1, st_border);
+    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + box_w - 1), br, 3, 1, st_border);
 
     for (uint16_t x = 1; x + 1 < box_w; x++) {
-        grid_put_grapheme(grid, top, (uint16_t)(left + x), "─", 3, 1, st_border);
-        grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + x), "─", 3, 1, st_border);
+        grid_put_grapheme(grid, top, (uint16_t)(left + x), hz, 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + x), hz, 3, 1, st_border);
     }
     for (uint16_t y = 1; y + 1 < box_h; y++) {
-        grid_put_grapheme(grid, (uint16_t)(top + y), left, "│", 3, 1, st_border);
-        grid_put_grapheme(grid, (uint16_t)(top + y), (uint16_t)(left + box_w - 1), "│", 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + y), left, vt, 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + y), (uint16_t)(left + box_w - 1), vt, 3, 1, st_border);
     }
 
     if (node->label) {
@@ -2092,23 +2117,25 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
     if (!be || w->rows == 0 || w->cols == 0) return;
 
     const MoriTheme *th = &ed->config.theme;
+    bool hc = ed->config.high_contrast;
     MoriColor bg_main     = th->bg;
     MoriColor bg_curline  = th->bg_curline;
     MoriColor fg_main     = th->fg;
     MoriColor fg_muted    = th->gutter;
     MoriColor fg_cur_num  = th->gutter_cur;
     MoriColor bg_sel      = th->sel_bg;
-    MoriColor bg_cur_pri  = is_active ? th->cursor_pri : mori_hex(0x4E685B);
+    MoriColor bg_cur_pri  = is_active ? th->cursor_pri : th->cursor_inactive;
     MoriColor bg_cur_sec  = th->cursor_sec;
 
-    MoriStyle st_base    = { .fg = fg_main,    .bg = bg_main,    .attr = 0 };
-    MoriStyle st_curline = { .fg = fg_main,    .bg = bg_curline, .attr = 0 };
-    MoriStyle st_gutter  = { .fg = fg_muted,   .bg = bg_main,    .attr = 0 };
-    MoriStyle st_gut_cur = { .fg = fg_cur_num, .bg = bg_curline, .attr = MORI_ATTR_BOLD };
-    MoriStyle st_tilde   = { .fg = fg_muted,   .bg = bg_main,    .attr = MORI_ATTR_DIM };
-    MoriStyle st_sel     = { .fg = fg_main,    .bg = bg_sel,     .attr = 0 };
-    MoriStyle st_cur_pri = { .fg = bg_main,    .bg = bg_cur_pri, .attr = MORI_ATTR_BOLD };
-    MoriStyle st_cur_sec = { .fg = bg_main,    .bg = bg_cur_sec, .attr = 0 };
+    MoriStyle st_base    = { .fg = fg_main,       .bg = bg_main,    .attr = 0 };
+    MoriStyle st_curline = { .fg = fg_main,       .bg = bg_curline, .attr = 0 };
+    MoriStyle st_gutter  = { .fg = fg_muted,      .bg = bg_main,    .attr = 0 };
+    MoriStyle st_gut_cur = { .fg = fg_cur_num,    .bg = bg_curline, .attr = MORI_ATTR_BOLD };
+    MoriStyle st_tilde   = { .fg = fg_muted,      .bg = bg_main,    .attr = hc ? 0 : MORI_ATTR_DIM };
+    MoriStyle st_sel     = { .fg = th->sel_fg.kind == MORI_COLOR_RGB ? th->sel_fg : fg_main,
+                             .bg = bg_sel,        .attr = hc ? MORI_ATTR_BOLD : 0 };
+    MoriStyle st_cur_pri = { .fg = th->cursor_fg, .bg = bg_cur_pri, .attr = MORI_ATTR_BOLD };
+    MoriStyle st_cur_sec = { .fg = th->cursor_fg, .bg = bg_cur_sec, .attr = hc ? MORI_ATTR_BOLD : 0 };
 
     uint16_t text_rows = (show_mini_status && w->rows > 1) ? (uint16_t)(w->rows - 1) : w->rows;
     size_t nlines = buf_line_count(&be->buf);
@@ -2202,7 +2229,11 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
             }
             if (is_pri && !win_insert) cell_st = st_cur_pri;
             else if (is_sec) cell_st = st_cur_sec;
-            else if (in_sel) cell_st.bg = st_sel.bg;
+            else if (in_sel) {
+                cell_st.bg = st_sel.bg;
+                if (th->sel_fg.kind == MORI_COLOR_RGB) cell_st.fg = th->sel_fg;
+                if (hc) cell_st.attr |= MORI_ATTR_BOLD;
+            }
 
             if (vcol + gw_ch > w->scroll_col && vcol < w->scroll_col + text_cols) {
                 uint16_t sc = (uint16_t)(w->col + gw + (vcol > w->scroll_col ? vcol - w->scroll_col : 0));
@@ -2242,9 +2273,9 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
     if (show_mini_status && w->rows > 1) {
         uint16_t mrow = (uint16_t)(w->row + w->rows - 1);
         MoriStyle st_mini = {
-            .fg = is_active ? mori_hex(0xA7C98F) : mori_hex(0x6D8074),
-            .bg = is_active ? mori_hex(0x212D27) : mori_hex(0x18201C),
-            .attr = is_active ? MORI_ATTR_BOLD : 0,
+            .fg = is_active ? th->mini_active_fg : th->mini_fg,
+            .bg = is_active ? th->mini_active_bg : th->mini_bg,
+            .attr = (is_active || hc) ? MORI_ATTR_BOLD : 0,
         };
         grid_fill_rect(grid, mrow, w->col, 1, w->cols, st_mini);
         StrBuf bar;
@@ -2288,7 +2319,7 @@ void editor_render(MoriEditor *ed, MoriGrid *grid) {
     layout_compute(ed->layout, 0, 0, work_rows, cols,
                    ed->windows, ed->win_count, divs, &div_count, 32);
 
-    layout_render_dividers(divs, div_count, grid);
+    layout_render_dividers(divs, div_count, grid, th, ed->config.high_contrast);
 
     uint16_t cur_r = 0, cur_c = 0;
     bool show_mini = (ed->win_count > 1);
@@ -2305,13 +2336,13 @@ void editor_render(MoriEditor *ed, MoriGrid *grid) {
         grid_fill_rect(grid, srow, 0, 1, cols, st_status);
 
         const char *mode_label = " NOR ";
-        MoriColor mode_bg = mori_hex(0x7DA869);
-        if (ed->mode == MORI_MODE_INSERT)      { mode_label = " INS "; mode_bg = mori_hex(0x6B9EC4); }
-        else if (ed->mode == MORI_MODE_SELECT) { mode_label = " SEL "; mode_bg = mori_hex(0xD19A66); }
-        else if (ed->mode == MORI_MODE_PROMPT) { mode_label = " CMD "; mode_bg = mori_hex(0xB48EAD); }
-        else if (ed->mode == MORI_MODE_PICKER) { mode_label = " PCK "; mode_bg = mori_hex(0xE5C07B); }
+        MoriColor mode_bg = th->mode_normal;
+        if (ed->mode == MORI_MODE_INSERT)      { mode_label = " INS "; mode_bg = th->mode_insert; }
+        else if (ed->mode == MORI_MODE_SELECT) { mode_label = " SEL "; mode_bg = th->mode_select; }
+        else if (ed->mode == MORI_MODE_PROMPT) { mode_label = " CMD "; mode_bg = th->mode_command; }
+        else if (ed->mode == MORI_MODE_PICKER) { mode_label = " PCK "; mode_bg = th->mode_picker; }
 
-        MoriStyle st_pill = { .fg = bg_main, .bg = mode_bg, .attr = MORI_ATTR_BOLD };
+        MoriStyle st_pill = { .fg = th->mode_fg, .bg = mode_bg, .attr = MORI_ATTR_BOLD };
         uint16_t c = grid_put_str(grid, srow, 0, cols, str8_from_cstr(mode_label), st_pill);
 
         size_t buf_idx = 1;
@@ -2360,7 +2391,7 @@ void editor_render(MoriEditor *ed, MoriGrid *grid) {
     /* Floating overlays: which-key popup or fuzzy picker */
     render_which_key(ed, grid);
     if (ed->mode == MORI_MODE_PICKER) {
-        picker_render(&ed->picker, grid);
+        picker_render(&ed->picker, grid, th, ed->config.high_contrast);
     }
 
     /* Bottom prompt / message line */

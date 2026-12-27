@@ -186,21 +186,24 @@ uint32_t layout_other_window(const MoriWindow *windows, size_t win_count, uint32
     return 0;
 }
 
-void layout_render_dividers(const MoriDivider *divs, size_t div_count, MoriGrid *grid) {
+void layout_render_dividers(const MoriDivider *divs, size_t div_count,
+                            MoriGrid *grid, const MoriTheme *th, bool high_contrast) {
     MoriStyle st_div = {
-        .fg = mori_hex(0x364A3E),
-        .bg = mori_hex(0x141A17),
-        .attr = 0,
+        .fg = th ? th->divider_fg : mori_color_default(),
+        .bg = th ? th->bg : mori_color_default(),
+        .attr = high_contrast ? MORI_ATTR_BOLD : 0,
     };
+    const char *vch = high_contrast ? "┃" : "│";
+    const char *hch = high_contrast ? "━" : "─";
     for (size_t i = 0; i < div_count; i++) {
         const MoriDivider *d = &divs[i];
         if (d->vertical) {
             for (uint16_t y = 0; y < d->len; y++) {
-                grid_put_grapheme(grid, (uint16_t)(d->row + y), d->col, "│", 3, 1, st_div);
+                grid_put_grapheme(grid, (uint16_t)(d->row + y), d->col, vch, 3, 1, st_div);
             }
         } else {
             for (uint16_t x = 0; x < d->len; x++) {
-                grid_put_grapheme(grid, d->row, (uint16_t)(d->col + x), "─", 3, 1, st_div);
+                grid_put_grapheme(grid, d->row, (uint16_t)(d->col + x), hch, 3, 1, st_div);
             }
         }
     }

@@ -6,6 +6,7 @@
 #include "render.h"
 #include "sel.h"
 #include "syntax.h"
+#include "theme.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -82,8 +83,9 @@ uint32_t layout_focus_dir(const MoriWindow *windows, size_t win_count,
 /* Return another split window ID != active_id, or 0 if only 1 window exists. */
 uint32_t layout_other_window(const MoriWindow *windows, size_t win_count, uint32_t active_id);
 
-/* Draw split divider lines onto grid. */
-void layout_render_dividers(const MoriDivider *divs, size_t div_count, MoriGrid *grid);
+/* Draw split divider lines onto grid using active theme. */
+void layout_render_dividers(const MoriDivider *divs, size_t div_count,
+                            MoriGrid *grid, const MoriTheme *th, bool high_contrast);
 
 /*
  * Parse `file:line:col` or `file:line` or plain file path from a line of text.

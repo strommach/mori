@@ -3,6 +3,7 @@
 
 #include "base.h"
 #include "render.h"
+#include "theme.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -64,7 +65,8 @@ const MoriPickerItem *picker_selected_item(const MoriPicker *p);
 /* Populate file picker from `root_dir` (uses git ls-files when available, else POSIX walk). */
 void picker_populate_files(MoriPicker *p, const char *root_dir, size_t max_files);
 
-/* Render floating picker overlay onto `grid`. */
-void picker_render(const MoriPicker *p, MoriGrid *grid);
+/* Render floating picker overlay onto `grid` using active theme. */
+void picker_render(const MoriPicker *p, MoriGrid *grid,
+                   const MoriTheme *th, bool high_contrast);
 
 #endif /* MORI_PICKER_H */

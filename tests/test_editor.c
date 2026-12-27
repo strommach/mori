@@ -404,6 +404,45 @@ TEST(test_editor_system_clipboard) {
     sb_free(&mock_clip);
 }
 
+TEST(test_editor_theme_command_and_overlay_colors) {
+    MoriEditor ed;
+    editor_init(&ed, 20, 70);
+
+    /* Switch to hc-light + high_contrast mode */
+    editor_exec_command(&ed, STR8_LIT("theme hc-light"));
+    ASSERT_EQ_STR("hc-light", ed.config.theme.name);
+    editor_exec_command(&ed, STR8_LIT("set high_contrast on"));
+    ASSERT(ed.config.high_contrast);
+
+    /* Open which-key (`g`) and verify white popup background (48;2;255;255;255) & heavy border `┏`! */
+    send_str(&ed, "g");
+    MoriGrid grid;
+    grid_init(&grid, 20, 70);
+    editor_render(&ed, &grid);
+    StrBuf out;
+    sb_init(&out);
+    render_diff_to_sb(&grid, &out);
+    ASSERT(strstr(sb_cstr(&out), "48;2;255;255;255") != NULL);
+    ASSERT(strstr(sb_cstr(&out), "┏") != NULL);
+
+    /* Open buffer picker (`Esc`, `Space b`) and verify themed picker uses heavy border & white bg */
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    send_str(&ed, " b");
+    editor_render(&ed, &grid);
+    render_diff_to_sb(&grid, &out);
+    ASSERT(strstr(sb_cstr(&out), "buffers") != NULL);
+    ASSERT(strstr(sb_cstr(&out), "┏") != NULL);
+
+    /* Switch to retro preset live */
+    send_key(&ed, MORI_KEY_ESC, 0, 0);
+    editor_exec_command(&ed, STR8_LIT("theme retro"));
+    ASSERT_EQ_STR("retro", ed.config.theme.name);
+
+    sb_free(&out);
+    grid_free(&grid);
+    editor_free(&ed);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
@@ -413,4 +452,5 @@ void run_editor_tests(void) {
     RUN_TEST(test_editor_syntax_render_and_config_reload);
     RUN_TEST(test_editor_count_prefixes_and_relative_lines);
     RUN_TEST(test_editor_system_clipboard);
+    RUN_TEST(test_editor_theme_command_and_overlay_colors);
 }

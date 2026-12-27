@@ -295,28 +295,31 @@ void picker_populate_files(MoriPicker *p, const char *root_dir, size_t max_files
  * Floating Picker Overlay Renderer
  * ========================================================================= */
 
-void picker_render(const MoriPicker *p, MoriGrid *grid) {
-    if (p->kind == MORI_PICKER_NONE) return;
+void picker_render(const MoriPicker *p, MoriGrid *grid,
+                   const MoriTheme *th, bool high_contrast) {
+    if (p->kind == MORI_PICKER_NONE || !th) return;
     uint16_t rows = grid->rows;
     uint16_t cols = grid->cols;
     if (rows < 8 || cols < 30) return;
 
-    MoriColor bg_pop    = mori_hex(0x18211C);
-    MoriColor bg_sel    = mori_hex(0x2A4336);
-    MoriColor fg_border = mori_hex(0x4C6B58);
-    MoriColor fg_title  = mori_hex(0xA7C98F);
-    MoriColor fg_text   = mori_hex(0xDCE2D4);
-    MoriColor fg_match  = mori_hex(0xE5C07B);
-    MoriColor fg_badge  = mori_hex(0x88A693);
-    MoriColor fg_prompt = mori_hex(0x95C27D);
+    MoriColor bg_pop    = th->popup_bg;
+    MoriColor bg_sel    = th->popup_sel_bg;
+    MoriColor fg_border = th->popup_border;
+    MoriColor fg_title  = th->popup_title;
+    MoriColor fg_text   = th->popup_fg;
+    MoriColor fg_match  = th->popup_match;
+    MoriColor fg_badge  = th->popup_badge;
+    MoriColor fg_prompt = th->popup_key;
 
+    uint8_t border_attr = high_contrast ? MORI_ATTR_BOLD : 0;
     MoriStyle st_pop    = { .fg = fg_text,   .bg = bg_pop, .attr = 0 };
-    MoriStyle st_sel    = { .fg = fg_text,   .bg = bg_sel, .attr = MORI_ATTR_BOLD };
-    MoriStyle st_border = { .fg = fg_border, .bg = bg_pop, .attr = 0 };
+    MoriStyle st_sel    = { .fg = th->sel_fg.kind == MORI_COLOR_RGB ? th->sel_fg : fg_text,
+                            .bg = bg_sel,    .attr = MORI_ATTR_BOLD };
+    MoriStyle st_border = { .fg = fg_border, .bg = bg_pop, .attr = border_attr };
     MoriStyle st_title  = { .fg = fg_title,  .bg = bg_pop, .attr = MORI_ATTR_BOLD };
     MoriStyle st_prompt = { .fg = fg_prompt, .bg = bg_pop, .attr = MORI_ATTR_BOLD };
     MoriStyle st_badge  = { .fg = fg_badge,  .bg = bg_pop, .attr = 0 };
-    MoriStyle st_badge_s= { .fg = fg_title,  .bg = bg_sel, .attr = 0 };
+    MoriStyle st_badge_s= { .fg = fg_title,  .bg = bg_sel, .attr = MORI_ATTR_BOLD };
     MoriStyle st_match  = { .fg = fg_match,  .bg = bg_pop, .attr = MORI_ATTR_BOLD };
     MoriStyle st_match_s= { .fg = fg_match,  .bg = bg_sel, .attr = MORI_ATTR_BOLD };
 
@@ -327,22 +330,31 @@ void picker_render(const MoriPicker *p, MoriGrid *grid) {
 
     grid_fill_rect(grid, top, left, box_h, box_w, st_pop);
 
-    /* Outer rounded box */
-    grid_put_grapheme(grid, top, left, "╭", 3, 1, st_border);
-    grid_put_grapheme(grid, top, (uint16_t)(left + box_w - 1), "╮", 3, 1, st_border);
-    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), left, "╰", 3, 1, st_border);
-    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + box_w - 1), "╯", 3, 1, st_border);
+    /* Rounded box by default, heavy high-contrast box in high_contrast mode */
+    const char *tl = high_contrast ? "┏" : "╭";
+    const char *tr = high_contrast ? "┓" : "╮";
+    const char *bl = high_contrast ? "┗" : "╰";
+    const char *br = high_contrast ? "┛" : "╯";
+    const char *hz = high_contrast ? "━" : "─";
+    const char *vt = high_contrast ? "┃" : "│";
+    const char *ml = high_contrast ? "┣" : "├";
+    const char *mr = high_contrast ? "┫" : "┤";
+
+    grid_put_grapheme(grid, top, left, tl, 3, 1, st_border);
+    grid_put_grapheme(grid, top, (uint16_t)(left + box_w - 1), tr, 3, 1, st_border);
+    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), left, bl, 3, 1, st_border);
+    grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + box_w - 1), br, 3, 1, st_border);
     for (uint16_t x = 1; x + 1 < box_w; x++) {
-        grid_put_grapheme(grid, top, (uint16_t)(left + x), "─", 3, 1, st_border);
-        grid_put_grapheme(grid, (uint16_t)(top + 2), (uint16_t)(left + x), "─", 3, 1, st_border);
-        grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + x), "─", 3, 1, st_border);
+        grid_put_grapheme(grid, top, (uint16_t)(left + x), hz, 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + 2), (uint16_t)(left + x), hz, 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + box_h - 1), (uint16_t)(left + x), hz, 3, 1, st_border);
     }
     for (uint16_t y = 1; y + 1 < box_h; y++) {
-        grid_put_grapheme(grid, (uint16_t)(top + y), left, "│", 3, 1, st_border);
-        grid_put_grapheme(grid, (uint16_t)(top + y), (uint16_t)(left + box_w - 1), "│", 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + y), left, vt, 3, 1, st_border);
+        grid_put_grapheme(grid, (uint16_t)(top + y), (uint16_t)(left + box_w - 1), vt, 3, 1, st_border);
     }
-    grid_put_grapheme(grid, (uint16_t)(top + 2), left, "├", 3, 1, st_border);
-    grid_put_grapheme(grid, (uint16_t)(top + 2), (uint16_t)(left + box_w - 1), "┤", 3, 1, st_border);
+    grid_put_grapheme(grid, (uint16_t)(top + 2), left, ml, 3, 1, st_border);
+    grid_put_grapheme(grid, (uint16_t)(top + 2), (uint16_t)(left + box_w - 1), mr, 3, 1, st_border);
 
     /* Title with match counts */
     StrBuf title;
