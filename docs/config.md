@@ -36,6 +36,7 @@ cp docs/config.example.toml ~/.config/mori/config.toml
 | `relative_line_numbers` | bool | `false` | Show relative jump distances on non-current lines (great for `20j` / `20k`) |
 | `syntax` | bool | `true` | Enable viewport syntax highlighting globally |
 | `system_clipboard` | bool | `true` | Sync `y`/`d`/`c`/`p`/`P`/`R` directly with the OS clipboard (`pbcopy`/`wl-copy`/`xclip`/`xsel`/`clip.exe`, OSC 52 fallback over SSH) |
+| `high_contrast` | bool | `false` | Heavy box borders (`┏━┓┃┗━┛`), bold selections/dividers, and zero dimmed text |
 
 ```toml
 [editor]
@@ -48,9 +49,20 @@ syntax = true
 
 ---
 
-## `[theme]` Colors
+## `[theme]` Presets & Colors
 
-Every color accepts a 6-digit hex string (`"#RRGGBB"` or `"RRGGBB"`). You only need to specify the keys you want to override.
+Choose a built-in preset (`preset = "..."` in `[theme]` or switch live via `:theme <name>`):
+
+| Preset | Style |
+| :--- | :--- |
+| `forest` *(default)* | Soft dark pine palette |
+| `paper` *(alias `light`)* | Warm daylight light theme with cohesive light popups & pickers |
+| `retro` *(alias `kakoune`)* | Classic 16-color high-contrast terminal feel (stark black/white, vivid cyan/yellow/magenta/green) |
+| `hc-dark` *(alias `high-contrast-dark`)* | WCAG AAA dark (`#000000` / `#FFFFFF` / `#00FFFF` / `#FFE600`) |
+| `hc-light` *(alias `high-contrast-light`)* | WCAG AAA daylight (`#FFFFFF` / `#000000` / deep primaries) |
+| `amber` *(alias `crt`)* | Monochrome amber CRT phosphor |
+
+Every color key accepts `"#RRGGBB"`, `"RRGGBB"`, or `"default"` (transparent terminal color). Overriding base keys (`bg`, `fg`, `status_bg`, `sel_bg`, `gutter`, etc.) **automatically derives** matching colors for the fuzzy pickers, which-key popup, split dividers, mini status bars, and mode pills — and you can still override any individual overlay/split/pill key explicitly (`popup_bg`, `popup_fg`, `popup_border`, `popup_title`, `popup_sel_bg`, `popup_match`, `popup_badge`, `popup_key`, `popup_group`, `divider_fg`, `mini_bg`, `mini_fg`, `mini_active_bg`, `mini_active_fg`, `sel_fg`, `cursor_fg`, `cursor_inactive`, `mode_fg`, `mode_normal`, `mode_insert`, `mode_select`, `mode_command`, `mode_picker`).
 
 ### UI Palette
 

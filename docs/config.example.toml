@@ -8,9 +8,15 @@ line_numbers = true
 relative_line_numbers = false
 syntax = true
 system_clipboard = true
+high_contrast = false
 
 [theme]
-# Mori Forest dark palette (override any color with "#RRGGBB")
+# Built-in presets: "forest" (default), "paper", "retro", "hc-dark", "hc-light", "amber"
+# Switch live inside mori with `:theme <preset>` or `:set high_contrast on`
+preset = "forest"
+
+# Any base color override automatically derives cohesive popup, picker, divider, and cursor colors.
+# Use "#RRGGBB" or "default" (transparent terminal background/foreground).
 bg         = "#141A17"
 bg_curline = "#1B231F"
 fg         = "#DCE2D4"
@@ -22,6 +28,16 @@ cursor_sec = "#6C9683"
 status_bg  = "#1E2823"
 status_fg  = "#C6D0BE"
 err        = "#E06C75"
+
+# Optional fine-grained overrides for overlays, splits, and mode pills:
+# popup_bg = "#18211C"
+# popup_fg = "#DCE2D4"
+# popup_border = "#466251"
+# popup_sel_bg = "#2B4438"
+# popup_title = "#A7C98F"
+# popup_match = "#E5C07B"
+# divider_fg = "#364A3E"
+# mode_normal = "#7DA869"
 
 # Syntax highlight colors
 comment    = "#617568"

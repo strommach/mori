@@ -225,11 +225,13 @@ Any named action from the tables above can also be invoked directly from `:` (e.
 | `:!<shell cmd>` | Run shell command into `*cmd*` |
 | `:reload` | Reload `config.toml`, theme, keymaps, and custom syntax grammars |
 | `:syntax <lang\|off>` | Show, set, or disable syntax highlighting for the active buffer |
+| `:theme [preset]` | Show active theme or switch preset live (`forest`, `paper`, `retro`, `hc-dark`, `hc-light`, `amber`) |
 | `:set tab_width <1..16>` | Set display tab width |
 | `:set line_numbers <on\|off>` | Toggle line number gutter |
 | `:set relative <on\|off>` | Toggle relative line numbers |
 | `:set syntax <on\|off>` | Toggle global syntax highlighting |
 | `:set clipboard <on\|off>` | Toggle connected system clipboard (`system_clipboard`) |
+| `:set high_contrast <on\|off>` | Toggle high-contrast heavy borders & bold overlays (`:set hc on\|off`) |
 
 ---
 
