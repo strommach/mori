@@ -55,6 +55,7 @@ extern void run_buf_tests(void);
 extern void run_sel_tests(void);
 extern void run_tty_tests(void);
 extern void run_render_tests(void);
+extern void run_editor_tests(void);
 
 int main(void) {
     fprintf(stderr, "Running mori test suite:\n");
@@ -64,5 +65,6 @@ int main(void) {
     run_sel_tests();
     run_tty_tests();
     run_render_tests();
+    run_editor_tests();
     TEST_SUMMARY();
 }
