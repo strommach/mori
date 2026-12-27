@@ -1,53 +1,94 @@
-# mori (forest)
+# mori (森 — forest)
 
-A fast, lightweight, selection-first text editor inspired by [Kakoune](https://kakoune.org/) and [ad](https://github.com/sminez/ad). Built for users who want ergonomic navigation, effortless buffer management, and Unix-style hackability without IDE bloat.
+A fast, lightweight, selection-first terminal text editor written in **C11** and built with **Zig** (`build.zig`). Inspired by [Kakoune](https://kakoune.org/), [Helix](https://helix-editor.com/), and [ad](https://github.com/sminez/ad) — built for ergonomic navigation, effortless buffer management, and Unix-style hackability without IDE bloat.
 
-> **Status:** Early Design / Proof of Concept
+> **No built-in LSP. No Tree-sitter. No embedded scripting runtime.** Just a ~860 KB native binary (`mori`) and a 51 KB IPC controller (`mori-ctl`) with zero runtime dependencies beyond `libc`.
 
 ---
 
-## Why Another Editor?
-
-- **Kakoune** nailed the editing model (`selection -> action`) and Unix composability, making edits visual and predictable.
-- **Helix** proved how intuitive modern navigation, buffer pickers, and clean keymap hierarchies can feel out of the box.
-- **ad / Plan 9** showed that an editor stays small and endlessly hackable when it delegates heavy lifting to external tools rather than embedding an entire IDE.
-
-mori brings those strengths together while deliberately dropping the weight: **no built-in LSP, no Tree-sitter dependency, and no bloated plugin runtime.**
-
 ## Core Design Pillars
 
-### 1. Selection-First Modal Editing
-- **Object → Action:** Select text first, see exactly what is affected, then apply an operator—eliminating blind motions.
-- **Multi-cursor / Multi-selection native:** Structural edits and batch changes work the exact same way as single-cursor edits.
+1. **Selection-First Modal Editing (`object → action`):** See exactly what is selected before applying an operator; multi-cursor and multi-selection work identically to single-cursor edits inside atomic undo transactions.
+2. **First-Class Buffer & Split Management:** Lightweight multi-buffer lifecycle, BSP horizontal/vertical splits with independent cursors, fuzzy file/buffer pickers, and reusable command/grep output buffers with `file:line:col` jump.
+3. **Ergonomic Navigation & Discoverable Keymaps:** Low-chording Kakoune × Helix prefix menus (`g`, `m`, `[` / `]`, `Space`) backed by a declarative Key Trie and a live floating **which-key** hint popup.
+4. **Lightweight Line-State Syntax Highlighting:** Fast viewport-only tokenizer with cached per-line multiline state for 10 built-in languages (`c`, `zig`, `rust`, `python`, `go`, `javascript`/TS, `shell`, `json`, `toml`, `markdown`) plus custom `.toml` rules.
+5. **Hackable via Unix & Text:** Bidirectional selection piping (`|`, `!`, `Alt-!`, `$`) and a non-blocking Unix domain socket IPC server (`$MORI_SOCK` + `mori-ctl`) with live event streaming.
 
-### 2. First-Class Buffer Management
-- Buffers are lightweight, cheap, and central to the workflow.
-- Instant buffer switcher, clean split/column layouts, and dedicated scratch/output buffers for shell commands and navigation lists.
-- Clear visual indicators for modified, read-only, and background buffers without noisy tab bars.
+---
 
-### 3. Ergonomic Navigation & Discoverable Keymaps
-- Cohesive, low-chording keybindings inspired by Kakoune and Helix (`g` for goto, `Space` for buffer/file/window actions, `[` / `]` for bracketed navigation).
-- Lightweight, non-intrusive key hint popups (which-key style) so custom and built-in shortcuts are easy to discover and remember.
-- Simple, declarative keymap configuration—easy to read, override, and hack.
+## Building & Running
 
-### 4. Lightweight Syntax Highlighting
-- Fast, pragmatic syntax highlighting powered by simple regex/state-machine rules rather than heavy incremental AST parsers.
-- Sub-millisecond startup and zero grammar compilation overhead.
+Requires **Zig 0.17+** (`zig cc` compiles the C11 core and all offline-vendored dependencies in `vendor/`):
 
-### 5. Hackable via Unix & Text
-- **Pipe anything:** Filter selections through standard CLI tools (`jq`, `rg`, `sed`, `fmt`, custom scripts) as a first-class editing primitive.
-- **External control interface:** Expose open buffers, selections, and editor events over a simple IPC socket or virtual filesystem (inspired by `ad`/9P) so external scripts can drive the editor in any language.
+```sh
+# Build ReleaseFast binaries (`zig-out/bin/mori` and `zig-out/bin/mori-ctl`)
+zig build -Doptimize=ReleaseFast
 
-## Planned Feature Set
+# Run directly
+zig build run -- README.md
 
-- **Editing & Navigation:**
-  - Normal, Insert, Select/Extend, and Command modes
-  - Multiple selections (`s` to select regex matches within selection, `S` to split)
-  - Fast jump-to-char, line/word motions, and `g` goto-menu (`gd`, `gl`, `ge`, `gb`, etc.)
-- **Buffers & Windows:**
-  - Fuzzy buffer & file switcher (built-in minimal matcher or external `fzf`/`fd` pipe)
-  - Horizontal/vertical splits and buffer pinning
-  - Command output buffers (click or press `Enter` on `file:line:col` to jump straight to source)
-- **Customization & Hackability:**
-  - Minimal config file for keymaps, theme colors, and simple regex syntax rules
-  - IPC socket / CLI helper (`<editor>-ctl`) to open files, read/write buffer contents, and trigger commands externally
+# Run unit & fuzz test suite (Debug with UBSan + ReleaseFast)
+zig build test
+zig build test -Doptimize=ReleaseFast
+
+# Run performance benchmarks
+zig build bench -Doptimize=ReleaseFast
+```
+
+---
+
+## Quick Keymap Reference
+
+Press any prefix (`g`, `m`, `[`, `]`, `Space`) to open the live floating **which-key** popup.
+
+| Keys | Action |
+| :--- | :--- |
+| `h j k l` / `H J K L` | Move / Kakoune Shift-extend |
+| `v` / `Esc` / `;` / `Alt-;` | Helix sticky Select mode / collapse / flip anchor & head |
+| `w b e` / `x` / `f t F T` | Word motions / select line (repeat extends) / jump-to-char |
+| `C` / `Alt-C` / `Alt-s` | Copy cursor below / above / split selection by lines |
+| `s` / `S` / `Alt-k` / `Alt-K` | Select regex matches / split regex / keep / drop selections |
+| `/` / `?` / `n` / `N` / `*` | PCRE2 regex search / next / prev / search selection |
+| `,` / `Alt-,` / `)` / `(` / `%` | Keep primary / drop primary / rotate primary / select buffer |
+| `i a I A o O` | Insert before / append after / line start / line end / open line |
+| `y d c p P R` | Yank / delete / change / paste after / before / replace |
+| `u` / `U` (`Ctrl-r`) | Branching undo / redo (restores text and all selections) |
+| `g` (`g e h l s f n p`) | Goto top / bottom / line start / end / non-blank / `file:line:col` / next / prev buffer |
+| `m` (`m i a s d`) | Match bracket / select inside / around / surround add / delete |
+| `[` / `]` (`p s b q Space`) | Prev / next paragraph, search, buffer, output location, blank line |
+| `Space f` / `Space b` | Fuzzy file picker (`.gitignore`-aware) / fuzzy buffer picker |
+| `Space w` (`v s h j k l w q o`) | BSP vertical/horizontal splits, directional focus, close, only |
+| `Space /` / `Space !` | Project grep (`*grep*`) / shell command (`*cmd*`); `Enter` jumps to `file:line:col` |
+| `Space d` / `Space p` | Close buffer / toggle pin |
+| `|` / `!` / `Alt-!` / `$` | Pipe replace / insert before / insert after / filter selections by exit code |
+| `:w :q :wq :e :bd :reload :syntax :set` | Command mode (any named action is also callable from `:`) |
+
+---
+
+## External Control (`mori-ctl` & `$MORI_SOCK`)
+
+Every `mori` instance opens a Unix domain socket (`/tmp/mori-<uid>/mori-<pid>.sock`, or `--sock <path>`) and exports `$MORI_SOCK` to child processes:
+
+```sh
+mori-ctl ping
+mori-ctl buffers
+mori-ctl open src/editor.c:42
+mori-ctl read --sel | jq . | mori-ctl write --sel
+mori-ctl eval "vs README.md"
+mori-ctl events          # stream live buf-open / buf-save / buf-close events
+```
+
+---
+
+## Configuration & Themes
+
+Copy [docs/config.example.toml](docs/config.example.toml) to `~/.config/mori/config.toml` (or set `$MORI_CONFIG`), drop custom language grammars in `~/.config/mori/syntax/*.toml`, and run `:reload` inside `mori` to apply changes live without restarting.
+
+---
+
+## Benchmarks (`ReleaseFast`, Apple Silicon)
+
+- **23.7 MB file load + 500,001-line index:** `~7.9 ms`
+- **2,000 simultaneous multi-selection batch replace / undo:** `~13.2 ms` / `0.00 ms`
+- **20,000 random reads on 7,927-piece fragmented buffer:** `~0.26 ms`
+- **1,000 syntax-highlighted + diff-rendered frames (40×120):** `~61 ms` (`0.061 ms/frame`)
