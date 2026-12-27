@@ -87,6 +87,18 @@ Copy [docs/config.example.toml](docs/config.example.toml) to `~/.config/mori/con
 
 ---
 
+## Documentation
+
+Full guides live in [docs/](docs/README.md):
+
+- [Features & Architecture](docs/features.md)
+- [Keymaps & Commands Reference](docs/keymaps.md)
+- [Configuration, Themes & Custom Syntax](docs/config.md)
+- [Extending `mori` (Plugins, Pipes & IPC)](docs/plugins.md)
+- [Example `config.toml`](docs/config.example.toml)
+
+---
+
 ## Benchmarks (`ReleaseFast`, Apple Silicon)
 
 - **23.7 MB file load + 500,001-line index:** `~7.9 ms`
