@@ -5,6 +5,7 @@
 #include "buf.h"
 #include "render.h"
 #include "sel.h"
+#include "syntax.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -16,6 +17,8 @@ typedef struct {
     char *name;       /* Display name (path or *scratch*, *grep*, *cmd*) */
     bool pinned;
     bool output_buf;  /* If true, Enter jumps to file:line:col on current line */
+    const MoriSyntaxDef *syntax;
+    MoriSyntaxCache syn_cache;
 } MoriBufferEntry;
 
 typedef struct {

@@ -93,6 +93,7 @@ static MoriBufferEntry *create_buffer_entry(MoriEditor *ed, const char *name,
     be->buf.scratch = scratch;
     be->name = dup_cstr(name ? name : "*scratch*");
     be->output_buf = output_buf;
+    syntax_cache_init(&be->syn_cache);
     return be;
 }
 
@@ -294,6 +295,8 @@ static bool close_active_buffer(MoriEditor *ed, bool force) {
         be->name = dup_cstr("*scratch*");
         be->pinned = false;
         be->output_buf = false;
+        be->syntax = NULL;
+        syntax_cache_invalidate(&be->syn_cache);
         for (size_t i = 0; i < ed->win_count; i++) {
             switch_window_to_buffer(ed, &ed->windows[i], be->id);
         }
@@ -302,6 +305,7 @@ static bool close_active_buffer(MoriEditor *ed, bool force) {
     }
 
     buf_free(&ed->buffers[dead_idx].buf);
+    syntax_cache_free(&ed->buffers[dead_idx].syn_cache);
     free(ed->buffers[dead_idx].name);
     if (dead_idx + 1 < ed->buf_count) {
         memmove(&ed->buffers[dead_idx], &ed->buffers[dead_idx + 1],
@@ -751,6 +755,8 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
             if (be->buf.path) {
                 free(be->name);
                 be->name = dup_cstr(be->buf.path);
+                be->syntax = syntax_detect_for_path(&ed->syntax_reg, be->name);
+                syntax_cache_invalidate(&be->syn_cache);
             }
             emit_event(ed, "buf-save", be->id, be->name ? be->name : "");
             set_status(ed, false, "wrote %s (%zu bytes)",
@@ -843,6 +849,58 @@ void editor_exec_command(MoriEditor *ed, Str8 cmdline) {
                     (int)arg.len, arg.data, (int)arg.len, arg.data);
         run_shell_to_output(ed, "*grep*", sb_cstr(&gcmd));
         sb_free(&gcmd);
+        return;
+    }
+
+    if (str8_eq(cmd, STR8_LIT("reload"))) {
+        if (editor_reload_config(ed)) {
+            set_status(ed, false, "reloaded configuration");
+        }
+        return;
+    }
+
+    if (str8_eq(cmd, STR8_LIT("syntax"))) {
+        if (!be) return;
+        if (arg.len == 0) {
+            set_status(ed, false, "syntax: %s", be->syntax ? be->syntax->name : "none");
+        } else if (str8_eq(arg, STR8_LIT("off")) || str8_eq(arg, STR8_LIT("none"))) {
+            be->syntax = NULL;
+            syntax_cache_invalidate(&be->syn_cache);
+            set_status(ed, false, "syntax highlighting disabled for buffer");
+        } else {
+            const MoriSyntaxDef *sd = syntax_find_by_name(&ed->syntax_reg, arg);
+            if (sd) {
+                be->syntax = sd;
+                syntax_cache_invalidate(&be->syn_cache);
+                set_status(ed, false, "syntax set to %s", sd->name);
+            } else {
+                set_status(ed, true, "unknown syntax: %.*s", (int)arg.len, arg.data);
+            }
+        }
+        return;
+    }
+
+    if (str8_eq(cmd, STR8_LIT("set"))) {
+        size_t sp2 = 0;
+        while (sp2 < arg.len && arg.data[sp2] != ' ' && arg.data[sp2] != '\t') sp2++;
+        Str8 key = str8_slice(arg, 0, sp2);
+        Str8 val = trim_spaces(str8_slice(arg, sp2, arg.len));
+        if (str8_eq(key, STR8_LIT("tab_width")) && val.len > 0) {
+            long n = strtol(val.data, NULL, 10);
+            if (n >= 1 && n <= 16) {
+                ed->config.tab_width = (uint32_t)n;
+                ed->tab_width = (uint32_t)n;
+                set_status(ed, false, "tab_width = %ld", n);
+            }
+        } else if (str8_eq(key, STR8_LIT("line_numbers"))) {
+            ed->config.line_numbers = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
+            set_status(ed, false, "line_numbers = %s", ed->config.line_numbers ? "on" : "off");
+        } else if (str8_eq(key, STR8_LIT("syntax"))) {
+            ed->config.syntax_enabled = str8_eq(val, STR8_LIT("on")) || str8_eq(val, STR8_LIT("true")) || str8_eq(val, STR8_LIT("1"));
+            set_status(ed, false, "syntax = %s", ed->config.syntax_enabled ? "on" : "off");
+        } else {
+            set_status(ed, true, "usage: :set <tab_width|line_numbers|syntax> <value>");
+        }
         return;
     }
 
@@ -1190,8 +1248,9 @@ bool editor_exec_action(MoriEditor *ed, Str8 action) {
         ed->mode = MORI_MODE_NORMAL;
         return true;
     }
-    if (str8_eq(action, STR8_LIT("save"))) { editor_exec_command(ed, STR8_LIT("w")); return true; }
-    if (str8_eq(action, STR8_LIT("quit"))) { editor_exec_command(ed, STR8_LIT("q")); return true; }
+    if (str8_eq(action, STR8_LIT("save")))   { editor_exec_command(ed, STR8_LIT("w")); return true; }
+    if (str8_eq(action, STR8_LIT("quit")))   { editor_exec_command(ed, STR8_LIT("q")); return true; }
+    if (str8_eq(action, STR8_LIT("reload"))) { editor_exec_command(ed, STR8_LIT("reload")); return true; }
 
     return false;
 }
@@ -1538,13 +1597,47 @@ static void handle_normal_or_select_key(MoriEditor *ed, MoriKey k) {
  * Public Lifecycle, File Open & Event Dispatch
  * ========================================================================= */
 
+bool editor_reload_config(MoriEditor *ed) {
+    config_init_defaults(&ed->config);
+    keymap_free(&ed->keymap);
+    keymap_init(&ed->keymap);
+    keymap_load_defaults(&ed->keymap);
+    ed->pending_node = NULL;
+
+    syntax_registry_free(&ed->syntax_reg);
+    syntax_registry_init(&ed->syntax_reg);
+    syntax_registry_load_builtins(&ed->syntax_reg);
+
+    StrBuf err;
+    sb_init(&err);
+    (void)config_load_user(&ed->config, &ed->keymap, &ed->syntax_reg, &err);
+    ed->tab_width = ed->config.tab_width;
+
+    for (size_t i = 0; i < ed->buf_count; i++) {
+        MoriBufferEntry *be = &ed->buffers[i];
+        be->syntax = be->buf.scratch ? NULL : syntax_detect_for_path(&ed->syntax_reg, be->name);
+        syntax_cache_invalidate(&be->syn_cache);
+    }
+
+    bool ok = (err.len == 0);
+    if (!ok) {
+        set_status(ed, true, "%s", sb_cstr(&err));
+    }
+    sb_free(&err);
+    ed->needs_render = true;
+    return ok;
+}
+
 void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols) {
     memset(ed, 0, sizeof(*ed));
+    config_init_defaults(&ed->config);
+    syntax_registry_init(&ed->syntax_reg);
+    syntax_registry_load_builtins(&ed->syntax_reg);
     keymap_init(&ed->keymap);
     keymap_load_defaults(&ed->keymap);
     picker_init(&ed->picker);
     ed->mode = MORI_MODE_NORMAL;
-    ed->tab_width = 4;
+    ed->tab_width = ed->config.tab_width;
     ed->view_rows = rows ? rows : 24;
     ed->view_cols = cols ? cols : 80;
     sb_init(&ed->prompt_buf);
@@ -1557,6 +1650,7 @@ void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols) {
     ed->layout = layout_new_leaf(win->id);
     ed->active_win_id = win->id;
 
+    (void)editor_reload_config(ed);
     ed->running = true;
     ed->needs_render = true;
 }
@@ -1564,6 +1658,7 @@ void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols) {
 void editor_free(MoriEditor *ed) {
     for (size_t i = 0; i < ed->buf_count; i++) {
         buf_free(&ed->buffers[i].buf);
+        syntax_cache_free(&ed->buffers[i].syn_cache);
         free(ed->buffers[i].name);
     }
     free(ed->buffers);
@@ -1573,6 +1668,7 @@ void editor_free(MoriEditor *ed) {
     free(ed->windows);
     layout_free(ed->layout);
     keymap_free(&ed->keymap);
+    syntax_registry_free(&ed->syntax_reg);
     picker_free(&ed->picker);
     regex_free(ed->last_search);
     sb_free(&ed->prompt_buf);
@@ -1626,6 +1722,8 @@ bool editor_open_location(MoriEditor *ed, const char *path, size_t line_1based,
         target->output_buf = false;
         free(target->name);
         target->name = dup_cstr(path);
+        target->syntax = syntax_detect_for_path(&ed->syntax_reg, path);
+        syntax_cache_invalidate(&target->syn_cache);
     }
 
     uint32_t bid = target->id;
@@ -1868,14 +1966,15 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
     MoriBufferEntry *be = editor_find_buffer(ed, w->buf_id);
     if (!be || w->rows == 0 || w->cols == 0) return;
 
-    MoriColor bg_main     = mori_hex(0x141A17);
-    MoriColor bg_curline  = mori_hex(0x1B231F);
-    MoriColor fg_main     = mori_hex(0xDCE2D4);
-    MoriColor fg_muted    = mori_hex(0x55665B);
-    MoriColor fg_cur_num  = mori_hex(0xA7C98F);
-    MoriColor bg_sel      = mori_hex(0x2B4438);
-    MoriColor bg_cur_pri  = is_active ? mori_hex(0x95C27D) : mori_hex(0x4E685B);
-    MoriColor bg_cur_sec  = mori_hex(0x6C9683);
+    const MoriTheme *th = &ed->config.theme;
+    MoriColor bg_main     = th->bg;
+    MoriColor bg_curline  = th->bg_curline;
+    MoriColor fg_main     = th->fg;
+    MoriColor fg_muted    = th->gutter;
+    MoriColor fg_cur_num  = th->gutter_cur;
+    MoriColor bg_sel      = th->sel_bg;
+    MoriColor bg_cur_pri  = is_active ? th->cursor_pri : mori_hex(0x4E685B);
+    MoriColor bg_cur_sec  = th->cursor_sec;
 
     MoriStyle st_base    = { .fg = fg_main,    .bg = bg_main,    .attr = 0 };
     MoriStyle st_curline = { .fg = fg_main,    .bg = bg_curline, .attr = 0 };
@@ -1888,7 +1987,7 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
 
     uint16_t text_rows = (show_mini_status && w->rows > 1) ? (uint16_t)(w->rows - 1) : w->rows;
     size_t nlines = buf_line_count(&be->buf);
-    uint16_t gw = gutter_width_for_lines(nlines);
+    uint16_t gw = ed->config.line_numbers ? gutter_width_for_lines(nlines) : 0;
     if (gw + 4 >= w->cols) gw = 0;
     uint16_t text_cols = (uint16_t)(w->cols - gw);
 
@@ -1899,7 +1998,8 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
     buf_byte_to_line_col(&be->buf, pri_byte, &pri_line, NULL);
     size_t pri_col = compute_line_display_col(&be->buf, pri_line, pri_byte, ed->tab_width);
 
-    size_t scrolloff = text_rows > 12 ? 5 : (text_rows / 4);
+    size_t scrolloff = ed->config.scrolloff;
+    if (scrolloff * 2 >= text_rows) scrolloff = text_rows / 4;
     if (pri_line < w->scroll_line + scrolloff) {
         w->scroll_line = pri_line > scrolloff ? pri_line - scrolloff : 0;
     } else if (pri_line + scrolloff >= w->scroll_line + text_rows) {
@@ -1912,6 +2012,11 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
 
     StrBuf line_sb;
     sb_init(&line_sb);
+
+    const MoriSyntaxDef *syn = ed->config.syntax_enabled ? be->syntax : NULL;
+    uint8_t lex_state = syn ? syntax_state_for_line(&be->syn_cache, &be->buf, syn, w->scroll_line) : MORI_LEX_NORMAL;
+    uint8_t *tok_buf = NULL;
+    size_t tok_cap = 0;
 
     for (uint16_t r = 0; r < text_rows; r++) {
         uint16_t sr = (uint16_t)(w->row + r);
@@ -1939,6 +2044,16 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
         size_t lend = buf_line_end(&be->buf, line_idx);
         buf_read_range_sb(&be->buf, lstart, lend - lstart, &line_sb);
 
+        if (syn && line_sb.len > 0) {
+            if (line_sb.len > tok_cap) {
+                tok_cap = line_sb.len + 128;
+                tok_buf = mori_xrealloc(tok_buf, tok_cap);
+            }
+            lex_state = syntax_tokenize_line(syn, sb_as_str8(&line_sb), lex_state, tok_buf);
+        } else if (syn) {
+            lex_state = syntax_tokenize_line(syn, STR8_EMPTY, lex_state, NULL);
+        }
+
         size_t pos = 0;
         size_t vcol = 0;
         while (pos < line_sb.len) {
@@ -1949,9 +2064,16 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
             bool is_pri = false, is_sec = false;
             bool in_sel = byte_in_win_selection(w, &be->buf, win_insert, lstart + pos, &is_pri, &is_sec);
             MoriStyle cell_st = row_bg;
+            if (syn && tok_buf) {
+                uint8_t tk = tok_buf[pos];
+                if (tk < MORI_TOK_COUNT) {
+                    cell_st.fg = th->tok_fg[tk];
+                    cell_st.attr = th->tok_attr[tk];
+                }
+            }
             if (is_pri && !win_insert) cell_st = st_cur_pri;
             else if (is_sec) cell_st = st_cur_sec;
-            else if (in_sel) cell_st = st_sel;
+            else if (in_sel) cell_st.bg = st_sel.bg;
 
             if (vcol + gw_ch > w->scroll_col && vcol < w->scroll_col + text_cols) {
                 uint16_t sc = (uint16_t)(w->col + gw + (vcol > w->scroll_col ? vcol - w->scroll_col : 0));
@@ -1984,6 +2106,7 @@ static void render_window(MoriEditor *ed, MoriWindow *w, MoriGrid *grid,
             }
         }
     }
+    free(tok_buf);
     sb_free(&line_sb);
 
     /* Per-pane mini status bar when split */
@@ -2018,11 +2141,12 @@ void editor_render(MoriEditor *ed, MoriGrid *grid) {
     ed->view_rows = rows;
     ed->view_cols = cols;
 
-    MoriColor bg_main   = mori_hex(0x141A17);
-    MoriColor fg_main   = mori_hex(0xDCE2D4);
-    MoriColor bg_status = mori_hex(0x1E2823);
-    MoriColor fg_status = mori_hex(0xC6D0BE);
-    MoriColor fg_err    = mori_hex(0xE06C75);
+    const MoriTheme *th = &ed->config.theme;
+    MoriColor bg_main   = th->bg;
+    MoriColor fg_main   = th->fg;
+    MoriColor bg_status = th->status_bg;
+    MoriColor fg_status = th->status_fg;
+    MoriColor fg_err    = th->err;
 
     MoriStyle st_base   = { .fg = fg_main,   .bg = bg_main,   .attr = 0 };
     MoriStyle st_status = { .fg = fg_status, .bg = bg_status, .attr = 0 };
@@ -2093,6 +2217,9 @@ void editor_render(MoriEditor *ed, MoriGrid *grid) {
 
         StrBuf right;
         sb_init(&right);
+        if (abe->syntax) {
+            sb_push_fmt(&right, "%s  ", abe->syntax->name);
+        }
         sb_push_fmt(&right, "Ln %zu, Col %zu  %3u%% ", pline + 1, pcol + 1, pct);
         if (right.len < cols) {
             grid_put_str(grid, srow, (uint16_t)(cols - right.len), (uint16_t)right.len,

@@ -3,12 +3,14 @@
 
 #include "base.h"
 #include "buf.h"
+#include "config.h"
 #include "keymap.h"
 #include "layout.h"
 #include "picker.h"
 #include "regex.h"
 #include "render.h"
 #include "sel.h"
+#include "syntax.h"
 #include "tty.h"
 
 #include <stdbool.h>
@@ -72,6 +74,8 @@ typedef struct {
     size_t last_output_line;
 
     MoriMode mode;
+    MoriConfig config;
+    MoriSyntaxRegistry syntax_reg;
     MoriKeymap keymap;
     const MoriKeyNode *pending_node;
     MoriCharOp pending_charop;
@@ -102,6 +106,7 @@ typedef struct {
 
 void editor_init(MoriEditor *ed, uint16_t rows, uint16_t cols);
 void editor_free(MoriEditor *ed);
+bool editor_reload_config(MoriEditor *ed);
 
 /* Buffer & window helpers */
 MoriWindow *editor_active_window(MoriEditor *ed);

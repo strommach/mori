@@ -249,10 +249,56 @@ TEST(test_editor_selection_piping) {
     editor_free(&ed);
 }
 
+TEST(test_editor_syntax_render_and_config_reload) {
+    const char *cfile = "/tmp/mori_v06_sample.c";
+    const char *cfgfile = "/tmp/mori_v06_config.toml";
+    FILE *fp = fopen(cfile, "w");
+    fputs("int main(void) {\n    return 0; // ok\n}\n", fp);
+    fclose(fp);
+    FILE *cfp = fopen(cfgfile, "w");
+    fputs("[editor]\ntab_width = 2\n[theme]\nkeyword = \"#123456\"\n", cfp);
+    fclose(cfp);
+
+    setenv("MORI_CONFIG", cfgfile, 1);
+
+    MoriEditor ed;
+    editor_init(&ed, 12, 60);
+    ASSERT_EQ_INT(2, ed.config.tab_width);
+    ASSERT(editor_open_file(&ed, cfile));
+    ASSERT(editor_active_buffer(&ed)->syntax != NULL);
+    ASSERT_EQ_STR("c", editor_active_buffer(&ed)->syntax->name);
+
+    MoriGrid grid;
+    grid_init(&grid, 12, 60);
+    editor_render(&ed, &grid);
+    StrBuf out;
+    sb_init(&out);
+    render_diff_to_sb(&grid, &out);
+    /* Custom keyword color #123456 -> RGB(18, 52, 86) rendered on `return`! */
+    ASSERT(strstr(sb_cstr(&out), "38;2;18;52;86") != NULL);
+
+    /* :syntax off disables syntax on buffer */
+    editor_exec_command(&ed, STR8_LIT("syntax off"));
+    ASSERT(editor_active_buffer(&ed)->syntax == NULL);
+
+    /* :reload re-detects syntax & reloads config */
+    editor_exec_command(&ed, STR8_LIT("reload"));
+    ASSERT(editor_active_buffer(&ed)->syntax != NULL);
+    ASSERT_EQ_STR("c", editor_active_buffer(&ed)->syntax->name);
+
+    unsetenv("MORI_CONFIG");
+    sb_free(&out);
+    grid_free(&grid);
+    editor_free(&ed);
+    unlink(cfile);
+    unlink(cfgfile);
+}
+
 void run_editor_tests(void) {
     RUN_TEST(test_editor_modal_insert_delete_undo);
     RUN_TEST(test_editor_command_mode_and_render);
     RUN_TEST(test_editor_which_key_and_multi_selection_ux);
     RUN_TEST(test_editor_buffers_splits_picker_and_output_jump);
     RUN_TEST(test_editor_selection_piping);
+    RUN_TEST(test_editor_syntax_render_and_config_reload);
 }
